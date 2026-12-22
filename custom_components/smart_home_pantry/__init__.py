@@ -1,4 +1,5 @@
 # Creato da domoticafacile.it
+import asyncio
 import logging
 import os
 from datetime import datetime, date
@@ -45,6 +46,7 @@ from .const import (
     PERSISTENT_NOTIFICATION_ID,
 )
 from .api import lookup_openfoodfacts
+from .nutrition import normalize_package_size, nutrition_complete
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN]["store"] = store
     hass.data[DOMAIN]["data"] = data
     hass.data[DOMAIN]["entities"] = []
+    hass.data[DOMAIN]["enrich_lock"] = asyncio.Lock()
 
     merged={}
     for p in data["products"]:
@@ -105,6 +108,13 @@ async def async_setup_entry(hass, entry):
     for p in data["products"]:
         p.setdefault("expiry_date", None)
         p.setdefault("location", "")
+        p.setdefault("nutrition", None)
+        p.setdefault("nutrition_source", None)
+        p.setdefault("is_water", False)
+        p.setdefault("package_size", None)
+        p.setdefault("package_unit", None)
+        p.setdefault("package_source", None)
+        p.setdefault("nutrition_checked", False)
 
     data.setdefault("expiring_count", 0)
     data.setdefault("expired_count", 0)
@@ -115,7 +125,155 @@ async def async_setup_entry(hass, entry):
     data.setdefault("last_notified_keys", [])
     data.setdefault("last_lookup", None)
     data.setdefault("card_settings", {})
-	
+    data.setdefault("nutrition_totals", {"kcal": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0})
+    data.setdefault("nutrition_coverage", {"lots": 0, "total_lots": 0, "pieces": 0, "total_pieces": 0, "missing_lots": 0})
+    data.setdefault("water_liters", 0.0)
+    data.setdefault("water_coverage", {"water_lots": 0, "covered_lots": 0, "pieces": 0, "covered_pieces": 0, "missing_lots": 0})
+
+    async def _lookup_cached(barcode):
+        before = repr(barcode_cache.get(barcode))
+        info = await lookup_openfoodfacts(barcode, cache=barcode_cache)
+        if repr(barcode_cache.get(barcode)) != before:
+            try:
+                await cache_store.async_save(barcode_cache)
+            except Exception as err:
+                _LOGGER.warning("Salvataggio cache Open Food Facts fallito: %s", err)
+        return info
+
+    def _package_override_from_call(call):
+        if "package_size" not in call.data and "package_unit" not in call.data:
+            return None
+        raw_size = call.data.get("package_size")
+        if raw_size in (None, ""):
+            return None
+        raw_unit = call.data.get("package_unit") or "g"
+        size, unit = normalize_package_size(raw_size, raw_unit)
+        if size is None:
+            return None
+        return size, unit
+
+    def _apply_lot_metadata(lot, info, package_override=None):
+        if not isinstance(lot, dict):
+            return
+        if isinstance(info, dict):
+            if info.get("nutrition") is not None:
+                lot["nutrition"] = dict(info["nutrition"])
+                lot["nutrition_source"] = info.get("nutrition_source")
+            if "is_water" in info:
+                lot["is_water"] = bool(info.get("is_water"))
+            if info.get("package_size") is not None and lot.get("package_source") != "user":
+                lot["package_size"] = info.get("package_size")
+                lot["package_unit"] = info.get("package_unit")
+                lot["package_source"] = info.get("package_source") or "off"
+            lot["nutrition_checked"] = bool(info.get("lookup_ok", False))
+        if package_override is not None:
+            lot["package_size"], lot["package_unit"] = package_override
+            lot["package_source"] = "user"
+
+    def _apply_info_to_barcode(barcode, info, package_override=None):
+        for lot in data["products"]:
+            if lot.get("barcode") == barcode:
+                _apply_lot_metadata(lot, info, package_override=package_override)
+
+    def _set_package_for_barcode(barcode, package_override):
+        for lot in data["products"]:
+            if lot.get("barcode") != barcode:
+                continue
+            if package_override is None:
+                lot["package_size"] = None
+                lot["package_unit"] = None
+                lot["package_source"] = None
+            else:
+                lot["package_size"], lot["package_unit"] = package_override
+                lot["package_source"] = "user"
+
+    def _copy_missing_metadata(dst, src):
+        if dst is None or src is None:
+            return
+        if dst.get("nutrition") is None and src.get("nutrition") is not None:
+            dst["nutrition"] = dict(src["nutrition"])
+            dst["nutrition_source"] = src.get("nutrition_source")
+        if not dst.get("is_water") and src.get("is_water"):
+            dst["is_water"] = True
+        if dst.get("package_source") != "user" and src.get("package_source") == "user":
+            dst["package_size"] = src.get("package_size")
+            dst["package_unit"] = src.get("package_unit")
+            dst["package_source"] = "user"
+        if not dst.get("nutrition_checked") and src.get("nutrition_checked"):
+            dst["nutrition_checked"] = True
+
+    def recalculate_nutrition_totals():
+        totals = {"kcal": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
+        covered_lots = 0
+        covered_pieces = 0
+        total_lots = 0
+        total_pieces = 0
+        missing_lots = 0
+
+        water_liters = 0.0
+        water_lots = 0
+        water_covered_lots = 0
+        water_pieces = 0
+        water_covered_pieces = 0
+        water_missing_lots = 0
+
+        for lot in data["products"]:
+            qty = int(lot.get("quantity", 0) or 0)
+            if qty <= 0:
+                continue
+            total_lots += 1
+            total_pieces += qty
+
+            nutrition = lot.get("nutrition")
+            package_size = lot.get("package_size")
+            package_unit = lot.get("package_unit")
+            try:
+                package_size = float(package_size) if package_size is not None else None
+            except (TypeError, ValueError):
+                package_size = None
+            package_ok = (
+                package_size is not None
+                and package_size > 0
+                and package_unit in ("g", "ml")
+            )
+
+            if nutrition_complete(nutrition) and package_ok:
+                factor = package_size / 100.0 * qty
+                totals["kcal"] += float(nutrition.get("kcal") or 0) * factor
+                totals["protein_g"] += float(nutrition.get("protein") or 0) * factor
+                totals["carbs_g"] += float(nutrition.get("carbs") or 0) * factor
+                totals["fat_g"] += float(nutrition.get("fat") or 0) * factor
+                covered_lots += 1
+                covered_pieces += qty
+            else:
+                missing_lots += 1
+
+            if lot.get("is_water"):
+                water_lots += 1
+                water_pieces += qty
+                if package_ok:
+                    water_liters += package_size * qty / 1000.0
+                    water_covered_lots += 1
+                    water_covered_pieces += qty
+                else:
+                    water_missing_lots += 1
+
+        data["nutrition_totals"] = {key: round(value, 1) for key, value in totals.items()}
+        data["nutrition_coverage"] = {
+            "lots": covered_lots,
+            "total_lots": total_lots,
+            "pieces": covered_pieces,
+            "total_pieces": total_pieces,
+            "missing_lots": missing_lots,
+        }
+        data["water_liters"] = round(water_liters, 2)
+        data["water_coverage"] = {
+            "water_lots": water_lots,
+            "covered_lots": water_covered_lots,
+            "pieces": water_pieces,
+            "covered_pieces": water_covered_pieces,
+            "missing_lots": water_missing_lots,
+        }
 
     def update_expiry_stats():
 
@@ -193,6 +351,8 @@ async def async_setup_entry(hass, entry):
         else:
             data["next_expiry"] = ""
             data["next_expiry_date"] = None
+
+        recalculate_nutrition_totals()
 
     def _format_products(prods):
         lines = []
@@ -318,14 +478,11 @@ async def async_setup_entry(hass, entry):
 
     async def handle_scan(call):
         barcode = call.data.get("barcode", "")
+        package_override = _package_override_from_call(call)
 
-        cache_size_before = len(barcode_cache)
-        info = await lookup_openfoodfacts(barcode, cache=barcode_cache)
+        info = await _lookup_cached(barcode)
         if info is None:
             info = {"barcode": barcode, "name": f"Product {barcode}", "brand": "Unknown"}
-
-        if len(barcode_cache) != cache_size_before:
-            await cache_store.async_save(barcode_cache)
 
         expiry_date = call.data.get("expiry_date")
         location = call.data.get("location") or ""
@@ -335,6 +492,8 @@ async def async_setup_entry(hass, entry):
         data["last_product"] = info["name"]
         data["last_brand"] = info["brand"]
         data["products_count"] = sum(int(x.get("quantity",0)) for x in data["products"])
+
+        _apply_info_to_barcode(barcode, info, package_override=package_override)
 
         found = False
         for p in data["products"]:
@@ -347,7 +506,7 @@ async def async_setup_entry(hass, entry):
                 break
 
         if not found:
-            data["products"].append({
+            new_lot = {
                 "barcode": barcode,
                 "name": info["name"],
                 "brand": info["brand"],
@@ -355,8 +514,17 @@ async def async_setup_entry(hass, entry):
                 "added": now,
                 "last_scan": now,
                 "expiry_date": expiry_date,
-                "location": location
-            })
+                "location": location,
+                "nutrition": None,
+                "nutrition_source": None,
+                "is_water": False,
+                "package_size": None,
+                "package_unit": None,
+                "package_source": None,
+                "nutrition_checked": False,
+            }
+            _apply_lot_metadata(new_lot, info, package_override=package_override)
+            data["products"].append(new_lot)
 
         data["unique_products"] = len(data["products"])
         data["products_count"] = sum(int(x.get("quantity",0)) for x in data["products"])
@@ -368,7 +536,14 @@ async def async_setup_entry(hass, entry):
         brand = call.data.get("brand", "")
         expiry_date = call.data.get("expiry_date")
         location = call.data.get("location") or ""
+        package_override = _package_override_from_call(call)
         now = datetime.now().isoformat()
+
+        info = None
+        if barcode and not str(barcode).startswith("manual_"):
+            info = await _lookup_cached(barcode)
+        if info is not None or package_override is not None:
+            _apply_info_to_barcode(barcode, info, package_override=package_override)
 
         data["last_barcode"] = barcode
         data["last_product"] = name
@@ -384,7 +559,7 @@ async def async_setup_entry(hass, entry):
                 break
 
         if not found:
-            data["products"].append({
+            new_lot = {
                 "barcode": barcode,
                 "name": name,
                 "brand": brand,
@@ -392,8 +567,17 @@ async def async_setup_entry(hass, entry):
                 "added": now,
                 "last_scan": now,
                 "expiry_date": expiry_date,
-                "location": location
-            })
+                "location": location,
+                "nutrition": None,
+                "nutrition_source": None,
+                "is_water": False,
+                "package_size": None,
+                "package_unit": None,
+                "package_source": None,
+                "nutrition_checked": False,
+            }
+            _apply_lot_metadata(new_lot, info, package_override=package_override)
+            data["products"].append(new_lot)
 
         data["unique_products"] = len(data["products"])
         data["products_count"] = sum(int(x.get("quantity",0)) for x in data["products"])
@@ -474,11 +658,22 @@ async def async_setup_entry(hass, entry):
                     break
 
             if merge_into is not None:
+                _copy_missing_metadata(merge_into, target)
                 merge_into["quantity"] = int(merge_into.get("quantity", 0)) + int(target.get("quantity", 0))
                 data["products"].remove(target)
             else:
                 target["expiry_date"] = final_expiry
                 target["location"] = final_location
+
+        if "package_size" in call.data or "package_unit" in call.data:
+            raw_size = call.data.get("package_size")
+            if raw_size in (None, ""):
+                _set_package_for_barcode(barcode, None)
+            else:
+                raw_unit = call.data.get("package_unit") or "g"
+                package_override = normalize_package_size(raw_size, raw_unit)
+                if package_override[0] is not None:
+                    _set_package_for_barcode(barcode, package_override)
 
         data["unique_products"] = len(data["products"])
         data["products_count"] = sum(int(x.get("quantity", 0)) for x in data["products"])
@@ -619,26 +814,59 @@ async def async_setup_entry(hass, entry):
         except Exception as err:
             _LOGGER.error("Errore durante l'export dei prodotti scaduti: %s", err)
 
+    async def _enrich_products(force=False):
+        lock = hass.data[DOMAIN].get("enrich_lock")
+        if lock is None:
+            lock = asyncio.Lock()
+            hass.data[DOMAIN]["enrich_lock"] = lock
+        async with lock:
+            changed = False
+            seen = set()
+            for lot in list(data["products"]):
+                barcode = str(lot.get("barcode") or "")
+                if not barcode or barcode.startswith("manual_") or barcode in seen:
+                    continue
+                seen.add(barcode)
+                lots = [p for p in data["products"] if p.get("barcode") == barcode]
+                needs_fetch = force or any(not p.get("nutrition_checked") for p in lots)
+                if not needs_fetch:
+                    continue
+                info = await _lookup_cached(barcode)
+                if info is not None:
+                    _apply_info_to_barcode(barcode, info)
+                    changed = True
+                await asyncio.sleep(1.0)
+            if changed:
+                await save_and_refresh()
+
+    async def handle_refresh_nutrition(call):
+        await _enrich_products(force=True)
+
     async def handle_lookup_barcode(call):
         barcode = str(call.data.get("barcode", "")).strip()
         request_id = call.data.get("request_id")
 
         name = None
         found = False
+        info = None
         if barcode:
-            cache_size_before = len(barcode_cache)
-            info = await lookup_openfoodfacts(barcode, cache=barcode_cache)
-            if len(barcode_cache) != cache_size_before:
-                await cache_store.async_save(barcode_cache)
+            info = await _lookup_cached(barcode)
             if info and info.get("name") and info["name"] != "Unknown":
                 name = info["name"]
                 found = True
 
+        lookup_nutrition = dict(info["nutrition"]) if info and info.get("nutrition") else None
         data["last_lookup"] = {
             "request_id": request_id,
             "barcode": barcode,
             "name": name,
             "found": found,
+            "nutrition": lookup_nutrition,
+            "nutrition_source": info.get("nutrition_source") if info else None,
+            "nutrition_complete": nutrition_complete(lookup_nutrition) if lookup_nutrition else False,
+            "is_water": bool(info.get("is_water")) if info else False,
+            "package_size": info.get("package_size") if info else None,
+            "package_unit": info.get("package_unit") if info else None,
         }
 
         hass.bus.async_fire(
@@ -737,8 +965,13 @@ async def async_setup_entry(hass, entry):
     services.async_register(DOMAIN, "lookup_barcode", handle_lookup_barcode)
     services.async_register(DOMAIN, "clear_expired", handle_clear_expired)
     services.async_register(DOMAIN, "export_expired", handle_export_expired)
+    services.async_register(DOMAIN, "refresh_nutrition", handle_refresh_nutrition)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        hass.data[DOMAIN]["enrich_task"] = hass.async_create_task(_enrich_products())
+    except Exception as err:
+        _LOGGER.debug("Arricchimento nutrizionale di avvio non avviato: %s", err)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -757,9 +990,14 @@ async def async_unload_entry(hass, entry):
         "lookup_barcode",
         "clear_expired",
         "export_expired",
+        "refresh_nutrition",
     ):
         if hass.services.has_service(DOMAIN, service_name):
             hass.services.async_remove(DOMAIN, service_name)
+
+    enrich_task = domain_data.pop("enrich_task", None)
+    if enrich_task and not enrich_task.done():
+        enrich_task.cancel()
 
     unsub_time_change = domain_data.pop("unsub_time_change", None)
     if unsub_time_change:

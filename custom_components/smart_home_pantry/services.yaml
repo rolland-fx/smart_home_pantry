@@ -23,6 +23,28 @@ scan_barcode:
       example: "frigo"
       selector:
         text:
+    package_size:
+      name: Formato confezione
+      description: Peso o volume per confezione (es. 700 per 700 g, 750 per 750 ml). Sovrascrive il valore Open Food Facts.
+      required: false
+      example: 700
+      selector:
+        number:
+          min: 0.1
+          max: 100000
+          step: 0.01
+          mode: box
+    package_unit:
+      name: Unita formato confezione
+      description: Unita di misura del formato confezione (g, ml o L).
+      required: false
+      example: "g"
+      selector:
+        select:
+          options:
+            - "g"
+            - "ml"
+            - "L"
 
 add_product:
   name: Add Product
@@ -63,6 +85,28 @@ add_product:
       example: "dispensa"
       selector:
         text:
+    package_size:
+      name: Formato confezione
+      description: Peso o volume per confezione (es. 700 per 700 g, 750 per 750 ml). Sovrascrive il valore Open Food Facts.
+      required: false
+      example: 700
+      selector:
+        number:
+          min: 0.1
+          max: 100000
+          step: 0.01
+          mode: box
+    package_unit:
+      name: Unita formato confezione
+      description: Unita di misura del formato confezione (g, ml o L).
+      required: false
+      example: "g"
+      selector:
+        select:
+          options:
+            - "g"
+            - "ml"
+            - "L"
 
 remove_product:
   name: Remove Product
@@ -171,6 +215,28 @@ update_lot:
       example: "dispensa"
       selector:
         text:
+    package_size:
+      name: Formato confezione
+      description: Peso o volume per confezione (es. 700 per 700 g, 750 per 750 ml). Si applica a tutti i lotti dello stesso codice a barre. Lascia vuoto per ripristinare il valore Open Food Facts.
+      required: false
+      example: 700
+      selector:
+        number:
+          min: 0.1
+          max: 100000
+          step: 0.01
+          mode: box
+    package_unit:
+      name: Unita formato confezione
+      description: Unita di misura del formato confezione (g, ml o L).
+      required: false
+      example: "g"
+      selector:
+        select:
+          options:
+            - "g"
+            - "ml"
+            - "L"
 
 refresh:
   name: Refresh
@@ -183,6 +249,10 @@ clear_pantry:
 clear_cache:
   name: Clear Cache
   description: Svuota la cache locale dei lookup Open Food Facts. Al prossimo scan le informazioni dei prodotti verranno richieste di nuovo all'API. Utile se i dati di un prodotto sono stati corretti su Open Food Facts.
+
+refresh_nutrition:
+  name: Refresh Nutrition
+  description: Riscarica da Open Food Facts i valori nutrizionali, il formato confezione e il rilevamento acqua per tutti i prodotti con codice a barre, preservando gli override manuali del formato confezione. Ricalcola anche i totali della dispensa.
 
 lookup_barcode:
   name: Lookup Barcode

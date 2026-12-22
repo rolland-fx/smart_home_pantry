@@ -68,7 +68,11 @@ class PantrySensor(SensorEntity):
                 "unique_products": data.get("unique_products", 0),
                 "products": copy_products(data.get("products", [])),
                 "lookup": dict(data["last_lookup"]) if data.get("last_lookup") else None,
-                "settings": dict(data.get("card_settings", {}))
+                "settings": dict(data.get("card_settings", {})),
+                "nutrition_totals": dict(data.get("nutrition_totals", {})),
+                "nutrition_coverage": dict(data.get("nutrition_coverage", {})),
+                "water_liters": data.get("water_liters", 0.0),
+                "water_coverage": dict(data.get("water_coverage", {})),
             }
 
         if self._key == "expiring":

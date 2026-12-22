@@ -82,6 +82,23 @@ const SHP_I18N = {
     loc_pantry: "Dispensa",
     loc_fridge: "Frigo",
     loc_freezer: "Freezer",
+    lbl_package: "Formato confezione",
+    package_placeholder: "es. 700",
+    unit_g: "g",
+    unit_ml: "ml",
+    unit_l: "L",
+    nutrition_title: "Valori nutrizionali dispensa",
+    nutrition_per_100: "per 100 g/ml",
+    nutrition_per_package: "Per confezione",
+    nutrition_group_total: "Totale",
+    nutrition_missing: "Dati nutrizionali non disponibili",
+    nutrition_package_missing: "Formato confezione mancante",
+    nutrition_water: "Acqua",
+    nutrition_water_zero: "Acqua: valori a zero per definizione",
+    nutrition_coverage_partial: "Calcolato da {covered} di {total} lotti ({missing} senza dati)",
+    nutrition_coverage_full: "Calcolato su tutti i {total} lotti",
+    nutrition_water_value: "Acqua: {liters} L",
+    nutrition_water_partial: " ({missing} lotti senza formato)",
     support: "\u2615 Sostieni il progetto"
   },
   en: {
@@ -165,6 +182,23 @@ const SHP_I18N = {
     loc_pantry: "Pantry",
     loc_fridge: "Fridge",
     loc_freezer: "Freezer",
+    lbl_package: "Package size",
+    package_placeholder: "e.g. 700",
+    unit_g: "g",
+    unit_ml: "ml",
+    unit_l: "L",
+    nutrition_title: "Pantry nutrition",
+    nutrition_per_100: "per 100 g/ml",
+    nutrition_per_package: "Per package",
+    nutrition_group_total: "Total",
+    nutrition_missing: "Nutrition data not available",
+    nutrition_package_missing: "Package size missing",
+    nutrition_water: "Water",
+    nutrition_water_zero: "Water: zero by definition",
+    nutrition_coverage_partial: "Calculated from {covered} of {total} lots ({missing} without data)",
+    nutrition_coverage_full: "Calculated for all {total} lots",
+    nutrition_water_value: "Water: {liters} L",
+    nutrition_water_partial: " ({missing} lots without package size)",
     support: "\u2615 Support the project"
   }
 };
@@ -186,6 +220,79 @@ class SmartHomePantryCard extends HTMLElement {
     return s;
   }
 
+  _num(v){
+    if(v===null || v===undefined || v==="") return null;
+    const n=Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  _fmtNum(v, digits){
+    const n=this._num(v);
+    if(n===null) return "\u2014";
+    const d=(digits===undefined)?1:digits;
+    return n.toLocaleString(undefined,{maximumFractionDigits:d});
+  }
+
+  _macroText(n){
+    if(!n) return "";
+    const parts=[];
+    const kcal=this._num(n.kcal);
+    const protein=this._num(n.protein);
+    const carbs=this._num(n.carbs);
+    const fat=this._num(n.fat);
+    if(kcal!==null) parts.push(this._fmtNum(kcal)+" kcal");
+    if(protein!==null) parts.push("P "+this._fmtNum(protein)+" g");
+    if(carbs!==null) parts.push("C "+this._fmtNum(carbs)+" g");
+    if(fat!==null) parts.push("F "+this._fmtNum(fat)+" g");
+    return parts.join(" \u00b7 ");
+  }
+
+  _nutritionComplete(n){
+    if(!n) return false;
+    return ["kcal","protein","carbs","fat"].every(k=>this._num(n[k])!==null);
+  }
+
+  _packageInfo(lot){
+    if(!lot) return null;
+    const size=this._num(lot.package_size);
+    const unit=String(lot.package_unit||"");
+    if(size===null || size<=0 || (unit!=="g" && unit!=="ml")) return null;
+    return {size:size, unit:unit};
+  }
+
+  _scaledMacroText(n, factor){
+    if(!n) return "";
+    const scaled={
+      kcal:this._num(n.kcal)!==null ? this._num(n.kcal)*factor : null,
+      protein:this._num(n.protein)!==null ? this._num(n.protein)*factor : null,
+      carbs:this._num(n.carbs)!==null ? this._num(n.carbs)*factor : null,
+      fat:this._num(n.fat)!==null ? this._num(n.fat)*factor : null,
+    };
+    return this._macroText(scaled);
+  }
+
+  _groupWaterLiters(lots){
+    let liters=0;
+    let missing=0;
+    (lots||[]).forEach(l=>{
+      if(!l || !l.is_water) return;
+      const p=this._packageInfo(l);
+      const qty=Number(l.quantity||0);
+      if(p) liters += p.size*qty/1000;
+      else missing += 1;
+    });
+    return {liters:liters, missing:missing};
+  }
+
+  _normalizePackageInput(value, unit){
+    const n=this._num(String(value||"").replace(",","."));
+    if(n===null || n<=0) return null;
+    const u=String(unit||"").toLowerCase();
+    if(u==="g") return {size:n, unit:"g"};
+    if(u==="ml") return {size:n, unit:"ml"};
+    if(u==="l") return {size:n*1000, unit:"ml"};
+    return null;
+  }
 
   setConfig(config){ this.config = config; }
 
@@ -292,7 +399,7 @@ class SmartHomePantryCard extends HTMLElement {
     this._lastSettings = S;
     const todayKey = new Date().toDateString();
 
-    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S]);
+    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S, stateObj.attributes.nutrition_totals, stateObj.attributes.nutrition_coverage, stateObj.attributes.water_liters, stateObj.attributes.water_coverage]);
     if(!force && renderHash === this._lastRenderHash) return;
     this._lastRenderHash = renderHash;
 
@@ -416,6 +523,40 @@ class SmartHomePantryCard extends HTMLElement {
     const body = this._el("div", {padding:"14px"});
     this.content.appendChild(body);
 
+    const totals = stateObj.attributes.nutrition_totals || {};
+    const cov = stateObj.attributes.nutrition_coverage || {};
+    const waterLiters = this._num(stateObj.attributes.water_liters) || 0;
+    const waterCov = stateObj.attributes.water_coverage || {};
+    if(Number(cov.total_lots || 0) > 0 || Number(waterCov.water_lots || 0) > 0){
+      const sum = this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"});
+      sum.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText,marginBottom:"6px"},{text:"\ud83d\udcca "+this._t("nutrition_title")}));
+      const totalNutrition = {
+        kcal: totals.kcal,
+        protein: totals.protein_g,
+        carbs: totals.carbs_g,
+        fat: totals.fat_g
+      };
+      sum.appendChild(this._el("div",{fontSize:"15px",fontWeight:"700",color:primaryText,lineHeight:"1.35"},{text:"\ud83d\udd25 "+this._macroText(totalNutrition)}));
+      if(Number(cov.total_lots || 0) > 0){
+        let covText;
+        if(Number(cov.missing_lots || 0) > 0){
+          covText = "\u26a0\ufe0f "+this._t("nutrition_coverage_partial",{covered:Number(cov.lots||0),total:Number(cov.total_lots||0),missing:Number(cov.missing_lots||0)});
+        } else {
+          covText = "\u2705 "+this._t("nutrition_coverage_full",{total:Number(cov.total_lots||0)});
+        }
+        sum.appendChild(this._el("div",{fontSize:"11px",color:Number(cov.missing_lots||0)>0?ORANGE:secondaryText,marginTop:"4px"},{text:covText}));
+      }
+      if(Number(waterCov.water_lots || 0) > 0){
+        let waterText = "\ud83d\udca7 "+this._t("nutrition_water_value",{liters:this._fmtNum(waterLiters,2)});
+        const waterMissing = Number(waterCov.missing_lots || 0);
+        if(waterMissing > 0){
+          waterText += this._t("nutrition_water_partial",{missing:waterMissing});
+        }
+        sum.appendChild(this._el("div",{fontSize:"14px",fontWeight:"700",color:BLUE,marginTop:"6px"},{text:waterText}));
+      }
+      body.appendChild(sum);
+    }
+
     const grouped={};
     products.forEach(p=>{ const key=p.barcode||p.name; if(!grouped[key]) grouped[key]={name:p.name,total:0,lots:[]}; grouped[key].total+=Number(p.quantity||0); grouped[key].lots.push(p); });
     const groups=Object.values(grouped).filter(g=>g.total>0);
@@ -466,6 +607,45 @@ class SmartHomePantryCard extends HTMLElement {
       hd.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:"#fff",background:BLUE,borderRadius:"999px",padding:"3px 10px",flex:"0 0 auto"},{text:String(g.total)}));
       grp.appendChild(hd);
 
+      const nutWrap=this._el("div",{padding:"8px 14px 2px",fontSize:"11px",lineHeight:"1.4",color:secondaryText});
+      const metaLot=g.lots.find(l=>l.nutrition) || g.lots[0] || {};
+      const n=metaLot.nutrition;
+      if(n){
+        const macroP100=this._macroText(n);
+        if(macroP100){
+          nutWrap.appendChild(this._el("div",{color:primaryText,fontWeight:"600"},{text:"\ud83d\udd25 "+macroP100+" \u00b7 "+this._t("nutrition_per_100")}));
+        }
+        if(metaLot.is_water){
+          nutWrap.appendChild(this._el("div",{color:BLUE,fontWeight:"600"},{text:"\ud83d\udca7 "+this._t("nutrition_water_zero")}));
+        }
+        const pkg=this._packageInfo(metaLot);
+        if(this._nutritionComplete(n)){
+          if(pkg){
+            const perPack=this._scaledMacroText(n,pkg.size/100);
+            nutWrap.appendChild(this._el("div",{marginTop:"2px"},{text:this._t("nutrition_per_package")+" ("+this._fmtNum(pkg.size,2)+" "+pkg.unit+"): "+perPack}));
+            if(g.total>1){
+              const total=this._scaledMacroText(n,pkg.size/100*g.total);
+              nutWrap.appendChild(this._el("div",{marginTop:"1px"},{text:this._t("nutrition_group_total")+" ("+g.total+"): "+total}));
+            }
+          } else {
+            nutWrap.appendChild(this._el("div",{marginTop:"2px",color:ORANGE},{text:"\u26a0\ufe0f "+this._t("nutrition_package_missing")}));
+          }
+        }
+      } else {
+        nutWrap.appendChild(this._el("div",{},{text:this._t("nutrition_missing")}));
+      }
+      if(metaLot.is_water){
+        const wg=this._groupWaterLiters(g.lots);
+        if(wg.liters>0){
+          let waterText=this._t("nutrition_water_value",{liters:this._fmtNum(wg.liters,2)});
+          if(wg.missing>0) waterText+=this._t("nutrition_water_partial",{missing:wg.missing});
+          nutWrap.appendChild(this._el("div",{color:BLUE,fontWeight:"700"},{text:"\ud83d\udca7 "+waterText}));
+        } else if(wg.missing>0){
+          nutWrap.appendChild(this._el("div",{color:ORANGE},{text:"\ud83d\udca7 "+this._t("nutrition_water_value",{liters:"0"})+this._t("nutrition_water_partial",{missing:wg.missing})}));
+        }
+      }
+      if(nutWrap.childNodes.length) grp.appendChild(nutWrap);
+
       const lots=this._el("div",{padding:"6px 10px 10px"});
       g.lots.slice().sort((a,b)=>(a.expiry_date||"9999-12-31").localeCompare(b.expiry_date||"9999-12-31")).forEach(l=>{
         const dd=daysTo(l.expiry_date);
@@ -492,7 +672,7 @@ class SmartHomePantryCard extends HTMLElement {
         const row=this._el("div",{display:"flex",alignItems:"center",gap:"10px",padding:"9px 10px",borderRadius:"10px"});
         if(l.barcode){
           row.style.cursor="pointer";
-          row.addEventListener("click",()=>this._openEditLotModal({barcode:l.barcode,name:l.name,expiry:l.expiry_date||null,quantity:Number(l.quantity||0),location:l.location||""}));
+          row.addEventListener("click",()=>this._openEditLotModal({barcode:l.barcode,name:l.name,expiry:l.expiry_date||null,quantity:Number(l.quantity||0),location:l.location||"",package_size:l.package_size,package_unit:l.package_unit,nutrition:l.nutrition,is_water:l.is_water}));
         }
         row.appendChild(this._el("div",{width:"5px",alignSelf:"stretch",borderRadius:"3px",background:barColor,flex:"0 0 auto"}));
         const main=this._el("div",{flex:"1",minWidth:"0"});
@@ -651,7 +831,7 @@ class SmartHomePantryCard extends HTMLElement {
     try{ lookup=await this._lookupBarcode(barcode); }catch(e){ console.error(e); }
     wait.remove();
     const foundName=(lookup&&lookup.found&&lookup.name)?lookup.name:"";
-    this._openAddModal(barcode,foundName);
+    this._openAddModal(barcode,foundName,lookup);
   }
 
   _overlay(){
@@ -718,7 +898,23 @@ class SmartHomePantryCard extends HTMLElement {
     return "\ud83d\udccd";
   }
 
-  _openAddModal(barcode, foundName){
+  _packageRow(size, unit){
+    const row=this._el("div",{display:"flex",alignItems:"center",gap:"8px"});
+    const inp=this._input({type:"number",min:0.1,value:(size!=null?size:""),placeholder:this._t("package_placeholder"),flex:"1"});
+    inp.step="any";
+    const sel=this._el("select",{fontSize:"16px",height:"36px",color:"#1c1c1c",background:"#fff",border:"1px solid #ccc",borderRadius:"6px",padding:"0 8px"});
+    const opts=[["g",this._t("unit_g")],["ml",this._t("unit_ml")],["L",this._t("unit_l")]];
+    opts.forEach(([val,lbl])=>{
+      const o=this._el("option",null,{text:lbl});
+      o.value=val;
+      if(String(unit||"g")===val) o.selected=true;
+      sel.appendChild(o);
+    });
+    row.appendChild(inp); row.appendChild(sel);
+    return {row,inp,sel};
+  }
+
+  _openAddModal(barcode, foundName, lookup){
     const notFound=!foundName;
     const ov=this._overlay();
     const box=this._modalBox("440px");
@@ -733,6 +929,23 @@ class SmartHomePantryCard extends HTMLElement {
     bodyM.appendChild(this._label(this._t("lbl_name")+(notFound?' <span style="color:#ef6c00">'+this._t("not_found_hint")+'</span>':'')));
     const nameInp=this._input({type:"text",value:foundName,placeholder:this._t("name_placeholder"),width:"100%",marginBottom:"14px",borderColor:notFound?"#ef6c00":"#ccc"});
     bodyM.appendChild(nameInp);
+
+    const lookupNutrition=lookup && lookup.nutrition ? lookup.nutrition : null;
+    if(lookup){
+      let previewText;
+      if(lookupNutrition){
+        previewText="\ud83d\udd25 "+this._macroText(lookupNutrition)+" \u00b7 "+this._t("nutrition_per_100");
+        if(lookup.is_water) previewText+=" \u00b7 "+this._t("nutrition_water_zero");
+      } else {
+        previewText=this._t("nutrition_missing");
+      }
+      bodyM.appendChild(this._el("div",{fontSize:"12px",padding:"8px 10px",borderRadius:"8px",background:"#f3f3f7",color:"#444",marginBottom:"14px"},{text:previewText}));
+    }
+
+    bodyM.appendChild(this._label(this._t("lbl_package")));
+    const pkg=this._packageRow(lookup && lookup.package_size, lookup && lookup.package_unit);
+    pkg.row.style.marginBottom="14px";
+    bodyM.appendChild(pkg.row);
 
     bodyM.appendChild(this._label(this._t("lbl_quantity")));
     const qtyRow=this._el("div",{display:"flex",alignItems:"center",gap:"8px",marginBottom:"14px"});
@@ -771,9 +984,17 @@ class SmartHomePantryCard extends HTMLElement {
       let qty=parseInt(qtyInp.value,10); if(isNaN(qty)||qty<1) qty=1;
       const expiry=expInp.value||null;
       const location=locSel.value||"";
+      const pkgNorm=this._normalizePackageInput(pkg.inp.value,pkg.sel.value);
+      let sendPkg=false;
+      if(pkgNorm){
+        const orig=(lookup && lookup.package_size && lookup.package_unit)?this._normalizePackageInput(String(lookup.package_size),lookup.package_unit):null;
+        sendPkg=!orig || orig.size!==pkgNorm.size || orig.unit!==pkgNorm.unit;
+      }
+      const payload={barcode:barcode,name:name,expiry_date:expiry,location:location};
+      if(sendPkg && pkgNorm){ payload.package_size=pkgNorm.size; payload.package_unit=pkgNorm.unit; }
       save.disabled=true; save.textContent="...";
       try{
-        for(let i=0;i<qty;i++){ await this._hass.callService("smart_home_pantry","add_product",{barcode:barcode,name:name,expiry_date:expiry,location:location}); }
+        for(let i=0;i<qty;i++){ await this._hass.callService("smart_home_pantry","add_product",payload); }
         this.dispatchEvent(new CustomEvent("hass-notification",{detail:{message:this._t("added_n",{n:qty})+" \u00d7 "+name},bubbles:true,composed:true}));
         close();
       }catch(err){ console.error(err); alert(this._t("err_add")); save.disabled=false; save.textContent=this._t("btn_add_plain"); }
@@ -865,8 +1086,13 @@ class SmartHomePantryCard extends HTMLElement {
 
     bodyM.appendChild(this._label(this._t("lbl_location")));
     const locSel=this._locationSelect(lot.location||"");
-    this._s(locSel,{marginBottom:"20px"});
+    this._s(locSel,{marginBottom:"14px"});
     bodyM.appendChild(locSel);
+
+    bodyM.appendChild(this._label(this._t("lbl_package")));
+    const pkg=this._packageRow(lot.package_size, lot.package_unit);
+    pkg.row.style.marginBottom="20px";
+    bodyM.appendChild(pkg.row);
 
     const btnRow=this._el("div",{display:"flex",justifyContent:"flex-end",gap:"8px"});
     const cancel=this._btn(this._t("cancel")); cancel.onclick=close;
@@ -885,12 +1111,19 @@ class SmartHomePantryCard extends HTMLElement {
       const qtyChanged=newQty!==lot.quantity;
       const expiryChanged=newExpiry!==(lot.expiry||null);
       const locationChanged=newLocation!==oldLocation;
-      if(!qtyChanged&&!expiryChanged&&!locationChanged){ close(); return; }
+      const origPkg=(lot.package_size && lot.package_unit)?{size:Number(lot.package_size),unit:String(lot.package_unit)}:null;
+      const newPkg=this._normalizePackageInput(pkg.inp.value,pkg.sel.value);
+      const pkgChanged=JSON.stringify(origPkg)!==JSON.stringify(newPkg);
+      if(!qtyChanged&&!expiryChanged&&!locationChanged&&!pkgChanged){ close(); return; }
       if(newQty===0&&!confirm(this._t("confirm_remove_lot")+(lot.name||lot.barcode)+"?")) return;
       const payload={barcode:lot.barcode,old_expiry_date:lot.expiry||"",old_location:lot.location||""};
       if(qtyChanged) payload.quantity=newQty;
       if(expiryChanged) payload.new_expiry_date=newExpiry||"";
       if(locationChanged) payload.new_location=newLocation;
+      if(pkgChanged){
+        if(newPkg){ payload.package_size=newPkg.size; payload.package_unit=newPkg.unit; }
+        else { payload.package_size=""; payload.package_unit=pkg.sel.value; }
+      }
       save.disabled=true; save.textContent="...";
       try{
         await this._hass.callService("smart_home_pantry","update_lot",payload);
