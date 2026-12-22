@@ -62,10 +62,14 @@ const SHP_I18N = {
     err_remove: "Errore durante la rimozione",
     err_remove_expired: "Errore durante la rimozione dei prodotti scaduti.",
     err_download: "Non e' stato possibile scaricare il file.",
-    scan_insecure: "La fotocamera non e' disponibile perche' stai usando una connessione non sicura (http).\n\niPhone e Safari permettono la fotocamera solo tramite HTTPS.\n\nInserisci il codice a barre a mano:",
+    scan_insecure: "La fotocamera non e' disponibile perche' stai usando una connessione non sicura (http).\n\nPer usare la fotocamera dal browser serve HTTPS. Se stai usando l'app Home Assistant, aggiorna l'app per usare lo scanner nativo.\n\nInserisci il codice a barre a mano:",
     scan_denied: "Permesso fotocamera negato.\n\nVai nelle impostazioni del browser/app e consenti l'accesso alla fotocamera, oppure inserisci il codice a mano:",
     scan_nolib: "Impossibile caricare lo scanner (libreria non raggiungibile).\n\nInserisci il codice a barre a mano:",
     scan_generic: "Scanner non disponibile.\n\nInserisci il codice a barre a mano:",
+    scan_manual: "Inserisci il codice a barre manualmente:",
+    scan_app_title: "Scanner codice a barre",
+    scan_app_desc: "Inquadra il codice a barre del prodotto",
+    scan_alternative_manual: "Inserisci manualmente",
     btn_add_plain: "Aggiungi",
     refreshing: "\u23f3 Aggiorno...",
     confirm_remove_expired: "Rimuovere {items} dalla dispensa?\n\nL'operazione non e' reversibile: se ti serve la lista, scaricala prima in Excel.",
@@ -168,10 +172,14 @@ const SHP_I18N = {
     err_remove: "Error while removing",
     err_remove_expired: "Error while removing expired products.",
     err_download: "Could not download the file.",
-    scan_insecure: "The camera is not available because you are using an insecure connection (http).\n\niPhone and Safari only allow the camera over HTTPS.\n\nEnter the barcode manually:",
+    scan_insecure: "The camera is not available because you are using an insecure connection (http).\n\nBrowser camera access requires HTTPS. If you are using the Home Assistant app, update it to use the native scanner.\n\nEnter the barcode manually:",
     scan_denied: "Camera permission denied.\n\nGo to your browser/app settings and allow camera access, or enter the barcode manually:",
     scan_nolib: "Could not load the scanner (library unreachable).\n\nEnter the barcode manually:",
     scan_generic: "Scanner not available.\n\nEnter the barcode manually:",
+    scan_manual: "Enter the barcode manually:",
+    scan_app_title: "Barcode scanner",
+    scan_app_desc: "Point the camera at the product barcode",
+    scan_alternative_manual: "Enter manually",
     btn_add_plain: "Add",
     refreshing: "\u23f3 Refreshing...",
     confirm_remove_expired: "Remove {items} from the pantry?\n\nThis cannot be undone: if you need the list, download it to Excel first.",
@@ -764,6 +772,8 @@ class SmartHomePantryCard extends HTMLElement {
       messaggio = this._t("scan_denied");
     } else if(motivo==="nolib"){
       messaggio = this._t("scan_nolib");
+    } else if(motivo==="manual"){
+      messaggio = this._t("scan_manual");
     } else {
       messaggio = this._t("scan_generic");
     }
@@ -777,7 +787,79 @@ class SmartHomePantryCard extends HTMLElement {
     }
   }
 
+  async _handleDecodedBarcode(mode, decodedText){
+    const code=String(decodedText||"").trim();
+    if(!code) return;
+    if(mode==="add"){ await this._handleScannedBarcode(code); return; }
+    const qtyStr=prompt(this._t("detected")+code+"\n\n"+this._t("ask_qty_remove"),"1");
+    const qty=Math.max(1,parseInt(qtyStr||"1",10)||1);
+    await this._hass.callService("smart_home_pantry","remove_quantity",{barcode:code,quantity:qty});
+    alert(this._t("removed_n",{n:qty}));
+  }
+
+  _openNativeScanner(mode, ext){
+    if(this._nativeScanCleanup) return true;
+    const scanMsg={type:"bar_code/scan",payload:{title:this._t("scan_app_title"),description:this._t("scan_app_desc"),alternative_option_label:this._t("scan_alternative_manual")}};
+    const previous=(typeof ext._commandHandler==="function") ? ext._commandHandler : null;
+    let finished=false;
+    let handler=null;
+    const cleanup=()=>{
+      if(finished) return;
+      finished=true;
+      if(ext._commandHandler===handler){
+        if(previous){ ext.addCommandHandler(previous); }
+        else { try{ ext._commandHandler=undefined; }catch(e){} }
+      }
+      try{ ext.fireMessage({type:"bar_code/close"}); }catch(e){}
+      this._nativeScanCleanup=null;
+    };
+    const finish=(msg)=>{
+      const isResult=msg && msg.command==="bar_code/scan_result";
+      const raw=isResult && msg.payload ? String(msg.payload.rawValue||"").trim() : "";
+      const abortedReason=(!isResult && msg && msg.payload) ? msg.payload.reason : "";
+      cleanup();
+      if(isResult){
+        if(raw) this._handleDecodedBarcode(mode, raw);
+      } else if(abortedReason==="alternative_options"){
+        this._scannerErrore(mode, "manual");
+      }
+    };
+    handler=(msg)=>{
+      const isOurs=!!(msg && msg.type==="command" && msg.id===scanMsg.id &&
+        (msg.command==="bar_code/scan_result" || msg.command==="bar_code/aborted"));
+      let prevHandled=false;
+      if(previous){
+        try{ prevHandled=!!previous(msg); }catch(e){ console.error("External bus handler error", e); }
+      }
+      if(isOurs){
+        if(!prevHandled){
+          try{ ext.fireMessage({id:msg.id,type:"result",success:true,result:null}); }catch(e){}
+        }
+        finish(msg);
+        return true;
+      }
+      return prevHandled;
+    };
+    ext.addCommandHandler(handler);
+    this._nativeScanCleanup=cleanup;
+    try{
+      ext.fireMessage(scanMsg);
+    }catch(e){
+      cleanup();
+      throw e;
+    }
+    return true;
+  }
+
   _openScanner(mode){
+    const ext=(this._hass && this._hass.auth && this._hass.auth.external) || null;
+    if(ext && ext.config && (ext.config.hasBarCodeScanner===true || Number(ext.config.hasBarCodeScanner)===1)){
+      try{
+        if(this._openNativeScanner(mode, ext)) return;
+      }catch(e){
+        console.warn("Native barcode scanner failed, falling back", e);
+      }
+    }
     const secure = window.isSecureContext || window.location.protocol==="https:" || window.location.hostname==="localhost" || window.location.hostname==="127.0.0.1";
     const hasCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     if(!secure || !hasCamera){
@@ -814,13 +896,7 @@ class SmartHomePantryCard extends HTMLElement {
             if(window[done]) return; window[done]=true;
             try{await qr.stop();}catch(e){}
             overlay.remove();
-            if(mode==="add"){ await this._handleScannedBarcode(decodedText); }
-            else {
-              const qtyStr=prompt(this._t("detected")+decodedText+"\n\n"+this._t("ask_qty_remove"),"1");
-              const qty=Math.max(1,parseInt(qtyStr||"1",10)||1);
-              await this._hass.callService("smart_home_pantry","remove_quantity",{barcode:decodedText,quantity:qty});
-              alert(this._t("removed_n",{n:qty}));
-            }
+            await this._handleDecodedBarcode(mode, decodedText);
           }
         );
       }catch(e){
