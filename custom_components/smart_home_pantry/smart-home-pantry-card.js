@@ -241,7 +241,7 @@ class SmartHomePantryCard extends HTMLElement {
   _fmtNum(v, digits){
     const n=this._num(v);
     if(n===null) return "\u2014";
-    const d=(digits===undefined)?1:digits;
+    const d=(digits===undefined)?0:digits;
     return n.toLocaleString(undefined,{maximumFractionDigits:d});
   }
 

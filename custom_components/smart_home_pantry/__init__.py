@@ -258,7 +258,7 @@ async def async_setup_entry(hass, entry):
                 else:
                     water_missing_lots += 1
 
-        data["nutrition_totals"] = {key: round(value, 1) for key, value in totals.items()}
+        data["nutrition_totals"] = {key: int(round(value)) for key, value in totals.items()}
         data["nutrition_coverage"] = {
             "lots": covered_lots,
             "total_lots": total_lots,
