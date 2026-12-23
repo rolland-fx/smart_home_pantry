@@ -46,7 +46,7 @@ class SmartHomePantryPanel extends HTMLElement {
 
     this.style.display = "block";
     this.style.height = "100%";
-    this.style.background = "var(--primary-background-color, #f5f5f5)";
+    this.style.background = "var(--primary-background-color, #eceff4)";
 
     const header = this._el("div", {
       display: "flex",
@@ -54,8 +54,9 @@ class SmartHomePantryPanel extends HTMLElement {
       gap: "12px",
       height: "56px",
       padding: "0 16px",
-      background: "var(--app-header-background-color, var(--primary-color, #03a9f4))",
-      color: "var(--app-header-text-color, #fff)",
+      background: "var(--app-header-background-color, "+"var(--polar-dark-gray, #2e3440))",
+      color: "var(--app-header-text-color, var(--snow-light, #eceff4))",
+      borderBottom: "1px solid var(--divider-color, #4c566a)",
       boxSizing: "border-box"
     });
 

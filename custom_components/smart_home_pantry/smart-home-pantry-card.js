@@ -279,6 +279,31 @@ const SHP_I18N = {
   }
 };
 
+const SHP_THEME = {
+  text: "var(--primary-text-color, #1c1c1c)",
+  secondaryText: "var(--secondary-text-color, #666)",
+  cardBg: "var(--card-background-color, #fff)",
+  secBg: "var(--secondary-background-color, #f5f5f5)",
+  divider: "var(--divider-color, #d8dee9)",
+  accent: "var(--accent-color, var(--frost-green, #88c0d0))",
+  accent2: "var(--frost-cadet-blue, var(--accent-color, #81a1c1))",
+  info: "var(--info-color, var(--frost-steel-blue, #5e81ac))",
+  water: "var(--energy-water-color, var(--frost-sky-blue, #5e81ac))",
+  success: "var(--success-color, var(--aurora-green, #a3be8c))",
+  warning: "var(--warning-color, var(--aurora-orange, #d08770))",
+  error: "var(--error-color, var(--aurora-red, #bf616a))",
+  polarDark: "var(--polar-dark-gray, #2e3440)",
+  polarBright: "var(--polar-bright-gray, #3b4252)",
+  polarRiver: "var(--polar-river-gray, #434c5e)",
+  snowLight: "var(--snow-light, #eceff4)",
+  snowDark: "var(--snow-dark, #d8dee9)",
+  cardRadius: "var(--ha-card-border-radius, 6px)",
+  cardShadow: "var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.12))",
+  tint(color, pct){
+    return "color-mix(in srgb, "+color+" "+pct+"%, "+this.cardBg+")";
+  }
+};
+
 class SmartHomePantryCard extends HTMLElement {
 
   _lang(){
@@ -505,7 +530,8 @@ class SmartHomePantryCard extends HTMLElement {
       svg.appendChild(t);
     });
 
-    const marker=this._svgEl("circle",{r:"3",fill:color,stroke:"#fff","stroke-width":"1"});
+    const marker=this._svgEl("circle",{r:"3",fill:color,"stroke-width":"1"});
+    marker.style.stroke=SHP_THEME.cardBg;
     marker.style.pointerEvents="none";
     svg.appendChild(marker);
 
@@ -675,12 +701,12 @@ class SmartHomePantryCard extends HTMLElement {
     const today = new Date(); today.setHours(0,0,0,0);
     const daysTo = (s)=>{ if(!s) return null; const d=new Date(s+"T00:00:00"); if(isNaN(d)) return null; return Math.round((d-today)/86400000); };
 
-    const RED="#e53935", ORANGE="#fb8c00", GREEN="#43a047", BLUE="#1e88e5";
-    const primaryText="var(--primary-text-color,#1c1c1c)";
-    const secondaryText="var(--secondary-text-color,#888)";
-    const cardBg="var(--card-background-color,#fff)";
-    const secBg="var(--secondary-background-color,#f7f7f9)";
-    const divider="var(--divider-color,#e6e6e6)";
+    const RED=SHP_THEME.error, ORANGE=SHP_THEME.warning, GREEN=SHP_THEME.success, BLUE=SHP_THEME.water;
+    const primaryText=SHP_THEME.text;
+    const secondaryText=SHP_THEME.secondaryText;
+    const cardBg=SHP_THEME.cardBg;
+    const secBg=SHP_THEME.secBg;
+    const divider=SHP_THEME.divider;
 
     let expiredCount=0, expiringCount=0;
     products.forEach(p=>{
@@ -705,20 +731,21 @@ class SmartHomePantryCard extends HTMLElement {
     this.content.textContent = "";
     this._s(this.content, {fontFamily:"var(--paper-font-body1_-_font-family,inherit)"});
 
-    const hero = this._el("div", {background:"linear-gradient(135deg,#5b6df0 0%,#7c4dff 100%)", color:"#fff", padding:"18px 18px 22px", borderRadius:"16px 16px 0 0"});
+    const hero = this._el("div", {background:"linear-gradient(135deg,"+SHP_THEME.polarDark+" 0%,"+SHP_THEME.polarRiver+" 100%)", color:SHP_THEME.snowLight, padding:"18px 18px 22px", borderBottom:"3px solid "+SHP_THEME.accent, borderRadius:SHP_THEME.cardRadius+" "+SHP_THEME.cardRadius+" 0 0"});
 
     const h2 = this._el("h2", {margin:"0 0 14px", fontSize:"20px", fontWeight:"700", display:"flex", alignItems:"center", gap:"8px"}, {text:this._t("title")});
     hero.appendChild(h2);
     const stats = this._el("div", {display:"flex", gap:"10px"});
     const mkStat=(n,l,bg)=>{
-      const s=this._el("div",{flex:"1", background:bg, borderRadius:"12px", padding:"12px 8px", textAlign:"center"});
+      const s=this._el("div",{flex:"1", background:bg, borderRadius:SHP_THEME.cardRadius, padding:"12px 8px", textAlign:"center"});
       s.appendChild(this._el("div",{fontSize:"30px",fontWeight:"800",lineHeight:"1"},{text:String(n)}));
       s.appendChild(this._el("div",{fontSize:"11px",opacity:".9",marginTop:"4px",textTransform:"uppercase",letterSpacing:".4px"},{text:l}));
       return s;
     };
-    stats.appendChild(mkStat(totalQty,this._t("stat_total"),"rgba(255,255,255,.16)"));
-    stats.appendChild(mkStat(expiringCount,this._t("stat_expiring"), expiringCount>0?"rgba(251,140,0,.35)":"rgba(255,255,255,.16)"));
-    stats.appendChild(mkStat(expiredCount,this._t("stat_expired"), expiredCount>0?"rgba(229,57,53,.4)":"rgba(255,255,255,.16)"));
+    const heroTile="color-mix(in srgb,"+SHP_THEME.snowLight+" 14%,transparent)";
+    stats.appendChild(mkStat(totalQty,this._t("stat_total"),heroTile));
+    stats.appendChild(mkStat(expiringCount,this._t("stat_expiring"), expiringCount>0?"color-mix(in srgb,"+SHP_THEME.warning+" 38%,transparent)":heroTile));
+    stats.appendChild(mkStat(expiredCount,this._t("stat_expired"), expiredCount>0?"color-mix(in srgb,"+SHP_THEME.error+" 42%,transparent)":heroTile));
     hero.appendChild(stats);
 
     if(nextExpiry){
@@ -737,8 +764,8 @@ class SmartHomePantryCard extends HTMLElement {
       const nextRow=this._el("div",{
         marginTop:"12px",
         padding:"8px 12px",
-        background:"rgba(255,255,255,.14)",
-        borderRadius:"10px",
+        background:"color-mix(in srgb,"+SHP_THEME.snowLight+" 12%,transparent)",
+        borderRadius:SHP_THEME.cardRadius,
         fontSize:"13px",
         display:"flex",
         alignItems:"center",
@@ -751,8 +778,8 @@ class SmartHomePantryCard extends HTMLElement {
       const expRow=this._el("div",{
         marginTop:"8px",
         padding:"8px 12px",
-        background:"rgba(229,57,53,.35)",
-        borderRadius:"10px",
+        background:"color-mix(in srgb,"+SHP_THEME.error+" 35%,transparent)",
+        borderRadius:SHP_THEME.cardRadius,
         fontSize:"13px",
         display:"flex",
         alignItems:"center",
@@ -767,20 +794,20 @@ class SmartHomePantryCard extends HTMLElement {
       const miniBtn=(text,bg)=>this._el("button",{
         padding:"5px 10px",
         border:"none",
-        borderRadius:"8px",
+        borderRadius:SHP_THEME.cardRadius,
         fontSize:"12px",
         fontWeight:"700",
         cursor:"pointer",
-        color:"#fff",
+        color:SHP_THEME.snowLight,
         background:bg,
         flex:"0 0 auto"
       },{text:text});
 
-      const btnXlsx=miniBtn("\ud83d\udcca Excel","rgba(255,255,255,.28)");
+      const btnXlsx=miniBtn("\ud83d\udcca Excel","color-mix(in srgb,"+SHP_THEME.snowLight+" 24%,transparent)");
       btnXlsx.addEventListener("click",()=>this._downloadExpired(btnXlsx));
       expRow.appendChild(btnXlsx);
 
-      const btnClear=miniBtn("\ud83e\uddf9 Azzera","rgba(0,0,0,.35)");
+      const btnClear=miniBtn("\ud83e\uddf9 Azzera","color-mix(in srgb,"+SHP_THEME.polarDark+" 40%,transparent)");
       btnClear.addEventListener("click",()=>this._clearExpired(expiredCount, btnClear));
       expRow.appendChild(btnClear);
 
@@ -798,7 +825,7 @@ class SmartHomePantryCard extends HTMLElement {
     const waterCov = stateObj.attributes.water_coverage || {};
     if(Number(cov.total_lots || 0) > 0 || Number(waterCov.water_lots || 0) > 0){
       const expanded=!!this._nutritionExpanded;
-      const sum = this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"});
+      const sum = this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:SHP_THEME.cardRadius,padding:"12px 14px",marginBottom:"12px"});
       const titleRow=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",marginBottom:"6px",cursor:"pointer",userSelect:"none"});
       titleRow.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText},{text:"\ud83d\udcca "+this._t("nutrition_title")}));
       titleRow.appendChild(this._el("div",{fontSize:"11px",fontWeight:"600",color:BLUE,whiteSpace:"nowrap"},{text:this._t("nutrition_details")+" "+(expanded?"\u25be":"\u25b8")}));
@@ -874,7 +901,7 @@ class SmartHomePantryCard extends HTMLElement {
     const hasProjection=projBuckets.some(b=>Number(b.kcal)>0 || Number(b.water)>0);
     if(products.length>0 && hasProjection){
       const pExpanded=!!this._projectionExpanded;
-      const pSum=this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"});
+      const pSum=this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:SHP_THEME.cardRadius,padding:"12px 14px",marginBottom:"12px"});
       const pTitleRow=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",cursor:"pointer",userSelect:"none"});
       pTitleRow.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText},{text:"\ud83d\udcc8 "+this._t("projection_title")}));
       pTitleRow.appendChild(this._el("div",{fontSize:"11px",fontWeight:"600",color:BLUE,whiteSpace:"nowrap"},{text:this._t(pExpanded?"projection_hide":"projection_show")+" "+(pExpanded?"\u25be":"\u25b8")}));
@@ -934,11 +961,11 @@ class SmartHomePantryCard extends HTMLElement {
     }
 
     groups.forEach(g=>{
-      const grp=this._el("div",{background:cardBg,border:"1px solid "+divider,borderRadius:"14px",marginBottom:"10px",overflow:"hidden",boxShadow:"0 1px 3px rgba(0,0,0,.06)"});
+      const grp=this._el("div",{background:cardBg,border:"1px solid "+divider,borderRadius:SHP_THEME.cardRadius,marginBottom:"10px",overflow:"hidden",boxShadow:SHP_THEME.cardShadow});
       const hd=this._el("div",{display:"flex",alignItems:"center",gap:"12px",padding:"12px 14px",background:secBg});
-      hd.appendChild(this._el("div",{fontSize:"26px",width:"40px",height:"40px",display:"flex",alignItems:"center",justifyContent:"center",background:cardBg,borderRadius:"10px",boxShadow:"0 1px 2px rgba(0,0,0,.12)",flex:"0 0 auto"},{text:this._categoryEmoji(g.name)}));
+      hd.appendChild(this._el("div",{fontSize:"26px",width:"40px",height:"40px",display:"flex",alignItems:"center",justifyContent:"center",background:cardBg,border:"1px solid "+divider,borderRadius:SHP_THEME.cardRadius,flex:"0 0 auto"},{text:this._categoryEmoji(g.name)}));
       hd.appendChild(this._el("div",{fontWeight:"700",fontSize:"15px",color:primaryText,flex:"1",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},{text:g.name||this._t("no_name")}));
-      hd.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:"#fff",background:BLUE,borderRadius:"999px",padding:"3px 10px",flex:"0 0 auto"},{text:String(g.total)}));
+      hd.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText,background:SHP_THEME.tint(BLUE,18),border:"1px solid "+BLUE,borderRadius:SHP_THEME.cardRadius,padding:"3px 10px",flex:"0 0 auto"},{text:String(g.total)}));
       grp.appendChild(hd);
 
       const nutWrap=this._el("div",{padding:"8px 14px 2px",fontSize:"11px",lineHeight:"1.4",color:secondaryText});
@@ -959,7 +986,7 @@ class SmartHomePantryCard extends HTMLElement {
             const missList=missingExtras.map(k=>this._t("nutrition_"+k)).join(", ");
             missRow.appendChild(this._el("span",{},{text:"\u26a0\ufe0f "+this._t("nutrition_missing_list",{list:missList})}));
             if(metaLot.barcode){
-              const fillBtn=this._el("button",{border:"1px solid "+ORANGE,background:"transparent",color:ORANGE,borderRadius:"6px",padding:"1px 6px",fontSize:"10px",fontWeight:"700",cursor:"pointer"},{text:"\u270f\ufe0f "+this._t("nutrition_fill")});
+              const fillBtn=this._el("button",{border:"1px solid "+ORANGE,background:"transparent",color:ORANGE,borderRadius:SHP_THEME.cardRadius,padding:"1px 6px",fontSize:"10px",fontWeight:"700",cursor:"pointer"},{text:"\u270f\ufe0f "+this._t("nutrition_fill")});
               fillBtn.addEventListener("click",(e)=>{ e.stopPropagation(); this._openNutritionModal(metaLot); });
               missRow.appendChild(fillBtn);
             }
@@ -1020,7 +1047,7 @@ class SmartHomePantryCard extends HTMLElement {
             sub=this._t("expires_on")+this._fmtDate(l.expiry_date, S.dateFormat, dd);
           }
         }
-        const row=this._el("div",{display:"flex",alignItems:"center",gap:"10px",padding:"9px 10px",borderRadius:"10px"});
+        const row=this._el("div",{display:"flex",alignItems:"center",gap:"10px",padding:"9px 10px",borderRadius:SHP_THEME.cardRadius});
         if(l.barcode){
           row.style.cursor="pointer";
           row.addEventListener("click",()=>this._openEditLotModal({barcode:l.barcode,name:l.name,expiry:l.expiry_date||null,quantity:Number(l.quantity||0),location:l.location||"",package_size:l.package_size,package_unit:l.package_unit,nutrition:l.nutrition,nutrition_source:l.nutrition_source,is_water:l.is_water}));
@@ -1031,7 +1058,7 @@ class SmartHomePantryCard extends HTMLElement {
         main.appendChild(this._el("div",{fontSize:"12px",marginTop:"1px",color:subColor},{text:sub}));
         if(l.location){
           const locLbl=this._locationLabel(l.location);
-          main.appendChild(this._el("div",{fontSize:"11px",marginTop:"2px",color:secondaryText,display:"inline-block",background:secBg,borderRadius:"6px",padding:"1px 7px"},{text:this._locationEmoji(locLbl)+" "+locLbl}));
+          main.appendChild(this._el("div",{fontSize:"11px",marginTop:"2px",color:secondaryText,display:"inline-block",background:secBg,borderRadius:SHP_THEME.cardRadius,padding:"1px 7px"},{text:this._locationEmoji(locLbl)+" "+locLbl}));
         }
         row.appendChild(main);
         row.appendChild(this._el("div",{fontSize:"15px",fontWeight:"800",color:primaryText,flex:"0 0 auto"},{text:"\u00d7"+l.quantity}));
@@ -1043,16 +1070,16 @@ class SmartHomePantryCard extends HTMLElement {
     });
 
     const actions=this._el("div",{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:"8px",marginTop:"6px"});
-    const mkBtn=(id,label,grad)=>{
-      const b=this._el("button",{display:"flex",alignItems:"center",justifyContent:"center",gap:"6px",padding:"11px 10px",border:"none",borderRadius:"12px",fontSize:"14px",fontWeight:"700",cursor:"pointer",color:"#fff",background:grad},{id:id,text:label});
+    const mkBtn=(id,label,accent)=>{
+      const b=this._el("button",{display:"flex",alignItems:"center",justifyContent:"center",gap:"6px",padding:"11px 10px",border:"1px solid "+accent,borderRadius:SHP_THEME.cardRadius,fontSize:"14px",fontWeight:"700",cursor:"pointer",color:primaryText,background:SHP_THEME.tint(accent,18)},{id:id,text:label});
       return b;
     };
-    const bAdd=mkBtn("scanBtn",this._t("btn_add"),"linear-gradient(135deg,#43a047,#2e7d32)");
-    const bManual=mkBtn("manualAddBtn",this._t("btn_manual"),"linear-gradient(135deg,#00897b,#00695c)");
-    const bTake=mkBtn("removeScanBtn",this._t("btn_take"),"linear-gradient(135deg,#1e88e5,#1565c0)");
-    const bRem=mkBtn("manualRemoveBtn",this._t("btn_remove"),"linear-gradient(135deg,#fb8c00,#ef6c00)");
-    const bRef=mkBtn("refreshBtn",this._t("btn_refresh"),"linear-gradient(135deg,#8e24aa,#6a1b9a)");
-    const bClr=mkBtn("clearBtn",this._t("btn_clear"),"linear-gradient(135deg,#e53935,#c62828)");
+    const bAdd=mkBtn("scanBtn",this._t("btn_add"),SHP_THEME.success);
+    const bManual=mkBtn("manualAddBtn",this._t("btn_manual"),SHP_THEME.accent);
+    const bTake=mkBtn("removeScanBtn",this._t("btn_take"),BLUE);
+    const bRem=mkBtn("manualRemoveBtn",this._t("btn_remove"),ORANGE);
+    const bRef=mkBtn("refreshBtn",this._t("btn_refresh"),SHP_THEME.accent2);
+    const bClr=mkBtn("clearBtn",this._t("btn_clear"),RED);
     actions.appendChild(bAdd); actions.appendChild(bManual); actions.appendChild(bTake); actions.appendChild(bRem); actions.appendChild(bRef); actions.appendChild(bClr);
     body.appendChild(actions);
 
@@ -1185,7 +1212,7 @@ class SmartHomePantryCard extends HTMLElement {
 
     const overlay=this._el("div",{position:"fixed",inset:"0",background:"black",zIndex:"9999",display:"flex",flexDirection:"column"},{id:"shp_scan_overlay"});
     const reader=this._el("div",{width:"100%",flex:"1",minHeight:"0"},{id:mode==="add"?"reader":"reader_remove"});
-    const closeBtn=this._el("button",{position:"absolute",top:"12px",right:"12px",fontSize:"22px",zIndex:"1",background:"rgba(0,0,0,.5)",color:"#fff",border:"none",borderRadius:"50%",width:"44px",height:"44px",cursor:"pointer"},{text:"\u2716"});
+    const closeBtn=this._el("button",{position:"absolute",top:"12px",right:"12px",fontSize:"22px",zIndex:"1",background:"rgba(0,0,0,.55)",color:SHP_THEME.snowLight,border:"none",borderRadius:"50%",width:"44px",height:"44px",cursor:"pointer"},{text:"\u2716"});
     overlay.appendChild(reader); overlay.appendChild(closeBtn);
     document.body.appendChild(overlay);
 
@@ -1244,7 +1271,7 @@ class SmartHomePantryCard extends HTMLElement {
   async _handleScannedBarcode(barcode){
     barcode=String(barcode||"").trim();
     if(!barcode) return;
-    const wait=this._el("div",{position:"fixed",inset:"0",background:"rgba(0,0,0,.4)",zIndex:"10000",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:"18px"},{text:this._t("searching")});
+    const wait=this._el("div",{position:"fixed",inset:"0",background:"rgba(0,0,0,.4)",zIndex:"10000",display:"flex",alignItems:"center",justifyContent:"center",color:SHP_THEME.snowLight,fontSize:"18px"},{text:this._t("searching")});
     document.body.appendChild(wait);
     let lookup=null;
     try{ lookup=await this._lookupBarcode(barcode); }catch(e){ console.error(e); }
@@ -1257,29 +1284,29 @@ class SmartHomePantryCard extends HTMLElement {
     return this._el("div",{position:"fixed",inset:"0",background:"rgba(0,0,0,.6)",zIndex:"10001",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"});
   }
   _modalBox(maxW){
-    return this._el("div",{background:"#fff",color:"#1c1c1c",borderRadius:"12px",width:"100%",maxWidth:maxW||"440px",overflow:"hidden",boxShadow:"0 8px 30px rgba(0,0,0,.3)"});
+    return this._el("div",{background:SHP_THEME.cardBg,color:SHP_THEME.text,border:"1px solid "+SHP_THEME.divider,borderRadius:SHP_THEME.cardRadius,width:"100%",maxWidth:maxW||"440px",overflow:"hidden",boxShadow:"0 8px 30px rgba(0,0,0,.35)"});
   }
   _modalHeader(title, onClose){
-    const hd=this._el("div",{padding:"16px",borderBottom:"1px solid #eee",display:"flex",alignItems:"center",justifyContent:"space-between"});
-    hd.appendChild(this._el("h3",{margin:"0",color:"#1c1c1c",fontSize:"18px"},{text:title}));
-    hd.appendChild(this._el("button",{background:"none",border:"none",fontSize:"20px",color:"#333",cursor:"pointer"},{text:"\u2716",on:{click:onClose}}));
+    const hd=this._el("div",{padding:"16px",borderBottom:"1px solid "+SHP_THEME.divider,display:"flex",alignItems:"center",justifyContent:"space-between"});
+    hd.appendChild(this._el("h3",{margin:"0",color:SHP_THEME.text,fontSize:"18px"},{text:title}));
+    hd.appendChild(this._el("button",{background:"none",border:"none",fontSize:"20px",color:SHP_THEME.secondaryText,cursor:"pointer"},{text:"\u2716",on:{click:onClose}}));
     return hd;
   }
-  _label(text){ return this._el("label",{display:"block",fontSize:"13px",color:"#555",marginBottom:"4px"},{html:text}); }
+  _label(text){ return this._el("label",{display:"block",fontSize:"13px",color:SHP_THEME.secondaryText,marginBottom:"4px"},{html:text}); }
   _input(opts){
-    const i=this._el("input",{fontSize:"16px",height:"36px",color:"#1c1c1c",background:"#fff",border:"1px solid #ccc",borderRadius:"6px",padding:"0 8px",boxSizing:"border-box"});
-    if(opts){ if(opts.type)i.type=opts.type; if(opts.value!=null)i.value=opts.value; if(opts.id)i.id=opts.id; if(opts.placeholder)i.placeholder=opts.placeholder; if(opts.readonly){i.readOnly=true;i.style.background="#f4f4f4";i.style.color="#444";} if(opts.width)i.style.width=opts.width; if(opts.min!=null)i.min=opts.min; if(opts.max!=null)i.max=opts.max; if(opts.textAlign)i.style.textAlign=opts.textAlign; if(opts.marginBottom)i.style.marginBottom=opts.marginBottom; if(opts.flex)i.style.flex=opts.flex; if(opts.borderColor)i.style.borderColor=opts.borderColor; }
+    const i=this._el("input",{fontSize:"16px",height:"36px",color:SHP_THEME.text,background:SHP_THEME.cardBg,border:"1px solid "+SHP_THEME.divider,borderRadius:SHP_THEME.cardRadius,padding:"0 8px",boxSizing:"border-box"});
+    if(opts){ if(opts.type)i.type=opts.type; if(opts.value!=null)i.value=opts.value; if(opts.id)i.id=opts.id; if(opts.placeholder)i.placeholder=opts.placeholder; if(opts.readonly){i.readOnly=true;i.style.background=SHP_THEME.secBg;i.style.color=SHP_THEME.secondaryText;} if(opts.width)i.style.width=opts.width; if(opts.min!=null)i.min=opts.min; if(opts.max!=null)i.max=opts.max; if(opts.textAlign)i.style.textAlign=opts.textAlign; if(opts.marginBottom)i.style.marginBottom=opts.marginBottom; if(opts.flex)i.style.flex=opts.flex; if(opts.borderColor)i.style.borderColor=opts.borderColor; }
     if(opts&&opts.type==="date"){ i.addEventListener("click",function(){ try{ if(typeof i.showPicker==="function") i.showPicker(); }catch(e){} }); }
     return i;
   }
   _btn(text, kind){
-    const styles={height:"38px",padding:"0 16px",borderRadius:"6px",cursor:"pointer",fontSize:"15px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c"};
-    if(kind==="green"){styles.background="#2e7d32";styles.color="#fff";styles.border="none";styles.fontWeight="bold";}
-    if(kind==="blue"){styles.background="#1976d2";styles.color="#fff";styles.border="none";styles.fontWeight="bold";}
-    if(kind==="red"){styles.background="#d32f2f";styles.color="#fff";styles.border="none";styles.fontWeight="bold";}
+    const styles={height:"38px",padding:"0 16px",borderRadius:SHP_THEME.cardRadius,cursor:"pointer",fontSize:"15px",border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,fontWeight:"600"};
+    if(kind==="green"){styles.background=SHP_THEME.tint(SHP_THEME.success,18);styles.color=SHP_THEME.text;styles.border="1px solid "+SHP_THEME.success;styles.fontWeight="bold";}
+    if(kind==="blue"){styles.background=SHP_THEME.tint(SHP_THEME.accent,18);styles.color=SHP_THEME.text;styles.border="1px solid "+SHP_THEME.accent;styles.fontWeight="bold";}
+    if(kind==="red"){styles.background=SHP_THEME.tint(SHP_THEME.error,18);styles.color=SHP_THEME.text;styles.border="1px solid "+SHP_THEME.error;styles.fontWeight="bold";}
     return this._el("button",styles,{text:text});
   }
-  _smallBtn(text){ return this._el("button",{width:"36px",height:"36px",fontSize:"18px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:text}); }
+  _smallBtn(text){ return this._el("button",{width:"36px",height:"36px",fontSize:"18px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:text}); }
 
   _userLocations(){
     const S=this._lastSettings||{};
@@ -1289,7 +1316,7 @@ class SmartHomePantryCard extends HTMLElement {
   }
 
   _locationSelect(current){
-    const sel=this._el("select",{fontSize:"16px",height:"36px",color:"#1c1c1c",background:"#fff",border:"1px solid #ccc",borderRadius:"6px",padding:"0 8px",width:"100%",boxSizing:"border-box"});
+    const sel=this._el("select",{fontSize:"16px",height:"36px",color:SHP_THEME.text,background:SHP_THEME.cardBg,border:"1px solid "+SHP_THEME.divider,borderRadius:SHP_THEME.cardRadius,padding:"0 8px",width:"100%",boxSizing:"border-box"});
     const cur=this._locationLabel(current||"");
     const opts=[["",this._t("loc_none")]];
     this._userLocations().forEach(loc=>opts.push([loc,loc]));
@@ -1321,7 +1348,7 @@ class SmartHomePantryCard extends HTMLElement {
     const row=this._el("div",{display:"flex",alignItems:"center",gap:"8px"});
     const inp=this._input({type:"number",min:0.1,value:(size!=null?size:""),placeholder:this._t("package_placeholder"),flex:"1"});
     inp.step="any";
-    const sel=this._el("select",{fontSize:"16px",height:"36px",color:"#1c1c1c",background:"#fff",border:"1px solid #ccc",borderRadius:"6px",padding:"0 8px"});
+    const sel=this._el("select",{fontSize:"16px",height:"36px",color:SHP_THEME.text,background:SHP_THEME.cardBg,border:"1px solid "+SHP_THEME.divider,borderRadius:SHP_THEME.cardRadius,padding:"0 8px"});
     const opts=[["g",this._t("unit_g")],["ml",this._t("unit_ml")],["L",this._t("unit_l")]];
     opts.forEach(([val,lbl])=>{
       const o=this._el("option",null,{text:lbl});
@@ -1345,8 +1372,8 @@ class SmartHomePantryCard extends HTMLElement {
     const barInp=this._input({type:"text",value:barcode,readonly:true,width:"100%",marginBottom:"14px"});
     bodyM.appendChild(barInp);
 
-    bodyM.appendChild(this._label(this._t("lbl_name")+(notFound?' <span style="color:#ef6c00">'+this._t("not_found_hint")+'</span>':'')));
-    const nameInp=this._input({type:"text",value:foundName,placeholder:this._t("name_placeholder"),width:"100%",marginBottom:"14px",borderColor:notFound?"#ef6c00":"#ccc"});
+    bodyM.appendChild(this._label(this._t("lbl_name")+(notFound?' <span style="color:'+SHP_THEME.warning+'">'+this._t("not_found_hint")+'</span>':'')));
+    const nameInp=this._input({type:"text",value:foundName,placeholder:this._t("name_placeholder"),width:"100%",marginBottom:"14px",borderColor:notFound?SHP_THEME.warning:SHP_THEME.divider});
     bodyM.appendChild(nameInp);
 
     const lookupNutrition=lookup && lookup.nutrition ? lookup.nutrition : null;
@@ -1358,7 +1385,7 @@ class SmartHomePantryCard extends HTMLElement {
       } else {
         previewText=this._t("nutrition_missing");
       }
-      bodyM.appendChild(this._el("div",{fontSize:"12px",padding:"8px 10px",borderRadius:"8px",background:"#f3f3f7",color:"#444",marginBottom:"14px"},{text:previewText}));
+      bodyM.appendChild(this._el("div",{fontSize:"12px",padding:"8px 10px",borderRadius:SHP_THEME.cardRadius,background:SHP_THEME.secBg,border:"1px solid "+SHP_THEME.divider,color:SHP_THEME.secondaryText,marginBottom:"14px"},{text:previewText}));
     }
 
     bodyM.appendChild(this._label(this._t("lbl_package")));
@@ -1378,7 +1405,7 @@ class SmartHomePantryCard extends HTMLElement {
     bodyM.appendChild(this._label(this._t("lbl_expiry")));
     const expRow=this._el("div",{display:"flex",alignItems:"center",gap:"8px",marginBottom:"14px"});
     const expInp=this._input({type:"date",flex:"1"});
-    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
+    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
     expRow.appendChild(expInp); expRow.appendChild(noDate);
     bodyM.appendChild(expRow);
 
@@ -1443,7 +1470,7 @@ class SmartHomePantryCard extends HTMLElement {
     bodyM.appendChild(this._label(this._t("lbl_expiry")));
     const expRow=this._el("div",{display:"flex",alignItems:"center",gap:"8px",marginBottom:"14px"});
     const expInp=this._input({type:"date",flex:"1"});
-    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
+    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
     expRow.appendChild(expInp); expRow.appendChild(noDate);
     bodyM.appendChild(expRow);
 
@@ -1484,7 +1511,7 @@ class SmartHomePantryCard extends HTMLElement {
     const close=()=>ov.remove();
     box.appendChild(this._modalHeader(this._t("modal_edit"), close));
     const bodyM=this._el("div",{padding:"16px"});
-    bodyM.appendChild(this._el("div",{fontWeight:"bold",color:"#1c1c1c",marginBottom:"12px"},{text:lot.name||lot.barcode}));
+    bodyM.appendChild(this._el("div",{fontWeight:"bold",color:SHP_THEME.text,marginBottom:"12px"},{text:lot.name||lot.barcode}));
 
     bodyM.appendChild(this._label(this._t("lbl_quantity")));
     const qtyRow=this._el("div",{display:"flex",alignItems:"center",gap:"8px",marginBottom:"16px"});
@@ -1493,13 +1520,13 @@ class SmartHomePantryCard extends HTMLElement {
     minus.onclick=()=>qtyInp.value=Math.max(0,(parseInt(qtyInp.value,10)||0)-1);
     plus.onclick=()=>qtyInp.value=Math.max(0,(parseInt(qtyInp.value,10)||0)+1);
     qtyRow.appendChild(minus); qtyRow.appendChild(qtyInp); qtyRow.appendChild(plus);
-    qtyRow.appendChild(this._el("span",{fontSize:"12px",color:"#777"},{text:this._t("remove_lot_hint")}));
+    qtyRow.appendChild(this._el("span",{fontSize:"12px",color:SHP_THEME.secondaryText},{text:this._t("remove_lot_hint")}));
     bodyM.appendChild(qtyRow);
 
     bodyM.appendChild(this._label(this._t("lbl_expiry")));
     const expRow=this._el("div",{display:"flex",alignItems:"center",gap:"8px",marginBottom:"14px"});
     const expInp=this._input({type:"date",value:lot.expiry||"",flex:"1"});
-    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
+    const noDate=this._el("button",{height:"36px",padding:"0 10px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:this._t("none_f"),on:{click:()=>expInp.value=""}});
     expRow.appendChild(expInp); expRow.appendChild(noDate);
     bodyM.appendChild(expRow);
 
@@ -1558,20 +1585,20 @@ class SmartHomePantryCard extends HTMLElement {
   }
 
   _openNutritionModal(lot){
-    const ORANGE="#fb8c00";
+    const ORANGE=SHP_THEME.warning;
     const ov=this._overlay();
     const box=this._modalBox("440px");
     const close=()=>ov.remove();
     box.appendChild(this._modalHeader(this._t("modal_nutrition"), close));
     const bodyM=this._el("div",{padding:"16px"});
-    bodyM.appendChild(this._el("div",{fontWeight:"bold",color:"#1c1c1c",marginBottom:"8px"},{text:lot.name||lot.barcode}));
-    bodyM.appendChild(this._el("div",{fontSize:"12px",color:"#666",marginBottom:"14px"},{text:this._t("nutrition_hint")}));
+    bodyM.appendChild(this._el("div",{fontWeight:"bold",color:SHP_THEME.text,marginBottom:"8px"},{text:lot.name||lot.barcode}));
+    bodyM.appendChild(this._el("div",{fontSize:"12px",color:SHP_THEME.secondaryText,marginBottom:"14px"},{text:this._t("nutrition_hint")}));
 
     const current=lot.nutrition || {};
     const grid=this._el("div",{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"14px"});
     const mkField=(key,label,gridEl,missing)=>{
       const wrap=this._el("div");
-      const lbl=this._el("label",{display:"block",fontSize:"12px",color:"#555",marginBottom:"4px"},{text:label});
+      const lbl=this._el("label",{display:"block",fontSize:"12px",color:SHP_THEME.secondaryText,marginBottom:"4px"},{text:label});
       if(missing){
         lbl.appendChild(this._el("span",{marginLeft:"6px",color:ORANGE,fontWeight:"700",fontSize:"10px"},{text:"\u26a0\ufe0f "+this._t("nutrition_field_missing")}));
       }
@@ -1590,7 +1617,7 @@ class SmartHomePantryCard extends HTMLElement {
     const fatInp=mkField("fat",this._t("nutrition_fat")+" (g)",grid,false);
     bodyM.appendChild(grid);
 
-    bodyM.appendChild(this._el("div",{fontSize:"12px",color:"#555",fontWeight:"700",margin:"4px 0 8px"},{text:this._t("nutrition_extras_section")}));
+    bodyM.appendChild(this._el("div",{fontSize:"12px",color:SHP_THEME.secondaryText,fontWeight:"700",margin:"4px 0 8px"},{text:this._t("nutrition_extras_section")}));
     const extraGrid=this._el("div",{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"18px"});
     const missingSet=new Set(this._extraMissingKeys(current));
     const extraDefs=[
@@ -1702,20 +1729,20 @@ class SmartHomePantryCard extends HTMLElement {
     this._s(box,{maxHeight:"80vh",display:"flex",flexDirection:"column"});
     const close=()=>ov.remove();
     box.appendChild(this._modalHeader(this._t("modal_remove"), close));
-    box.appendChild(this._el("div",{fontSize:"12px",color:"#777",padding:"8px 16px 0"},{text:this._t("fefo_note")}));
+    box.appendChild(this._el("div",{fontSize:"12px",color:SHP_THEME.secondaryText,padding:"8px 16px 0"},{text:this._t("fefo_note")}));
     const listWrap=this._el("div",{overflowY:"auto",padding:"8px 16px 16px"});
 
     list.forEach(g=>{
-      const row=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"10px",borderBottom:"1px solid #eee"});
+      const row=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",padding:"10px",borderBottom:"1px solid "+SHP_THEME.divider});
       const info=this._el("div",{});
-      info.appendChild(this._el("div",{fontWeight:"bold",color:"#1c1c1c"},{text:g.name||g.barcode}));
-      info.appendChild(this._el("div",{fontSize:"12px",color:"#777"},{text:this._t("available")+g.total+(g.next?this._t("first_expiry")+g.next:"")}));
+      info.appendChild(this._el("div",{fontWeight:"bold",color:SHP_THEME.text},{text:g.name||g.barcode}));
+      info.appendChild(this._el("div",{fontSize:"12px",color:SHP_THEME.secondaryText},{text:this._t("available")+g.total+(g.next?this._t("first_expiry")+g.next:"")}));
       row.appendChild(info);
       const ctrl=this._el("div",{display:"flex",alignItems:"center",gap:"6px"});
-      const minus=this._el("button",{width:"32px",height:"32px",fontSize:"18px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:"\u2212"});
+      const minus=this._el("button",{width:"32px",height:"32px",fontSize:"18px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:"\u2212"});
       const qtyInp=this._input({type:"number",min:1,max:g.total,value:1,textAlign:"center",width:"52px"});
-      const plus=this._el("button",{width:"32px",height:"32px",fontSize:"18px",borderRadius:"6px",border:"1px solid #ccc",background:"#e9e9e9",color:"#1c1c1c",cursor:"pointer"},{text:"+"});
-      const remBtn=this._el("button",{height:"34px",padding:"0 10px",borderRadius:"6px",border:"none",background:"#d32f2f",color:"#fff",fontWeight:"bold",cursor:"pointer"},{text:this._t("remove")});
+      const plus=this._el("button",{width:"32px",height:"32px",fontSize:"18px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.divider,background:SHP_THEME.secBg,color:SHP_THEME.text,cursor:"pointer"},{text:"+"});
+      const remBtn=this._el("button",{height:"34px",padding:"0 10px",borderRadius:SHP_THEME.cardRadius,border:"1px solid "+SHP_THEME.error,background:SHP_THEME.tint(SHP_THEME.error,18),color:SHP_THEME.text,fontWeight:"bold",cursor:"pointer"},{text:this._t("remove")});
       const clamp=()=>{ let v=parseInt(qtyInp.value,10); if(isNaN(v)||v<1)v=1; if(v>g.total)v=g.total; qtyInp.value=v; return v; };
       minus.onclick=()=>qtyInp.value=Math.max(1,(parseInt(qtyInp.value,10)||1)-1);
       plus.onclick=()=>qtyInp.value=Math.min(g.total,(parseInt(qtyInp.value,10)||1)+1);
