@@ -19,7 +19,7 @@ BASE_URL = (
 USER_AGENT = "SmartHomePantry-HomeAssistant/0.8.0"
 
 CACHE_TTL_SECONDS = 60 * 60 * 24 * 30
-CACHE_SCHEMA = 2
+CACHE_SCHEMA = 3
 RETRY_STATUSES = (429, 503)
 
 

@@ -109,6 +109,12 @@ const SHP_I18N = {
     nutrition_protein: "Proteine",
     nutrition_carbs: "Carboidrati",
     nutrition_fat: "Grassi",
+    nutrition_saturated_fat: "Grassi saturi",
+    nutrition_sugars: "Zuccheri",
+    nutrition_fiber: "Fibre",
+    nutrition_salt: "Sale",
+    nutrition_coverage_short: "{lots}/{total} lotti",
+    nutrition_details: "Dettagli",
     btn_edit_nutrition: "\u270f\ufe0f Modifica nutrienti",
     modal_nutrition: "\u270f\ufe0f Valori nutrizionali",
     nutrition_hint: "Valori per 100 g/ml. Lascia vuoto un campo se non disponibile.",
@@ -229,6 +235,12 @@ const SHP_I18N = {
     nutrition_protein: "Protein",
     nutrition_carbs: "Carbohydrates",
     nutrition_fat: "Fat",
+    nutrition_saturated_fat: "Saturated fat",
+    nutrition_sugars: "Sugars",
+    nutrition_fiber: "Fiber",
+    nutrition_salt: "Salt",
+    nutrition_coverage_short: "{lots}/{total} lots",
+    nutrition_details: "Details",
     btn_edit_nutrition: "\u270f\ufe0f Edit nutrients",
     modal_nutrition: "\u270f\ufe0f Nutrition values",
     nutrition_hint: "Values per 100 g/ml. Leave a field empty if unavailable.",
@@ -439,7 +451,7 @@ class SmartHomePantryCard extends HTMLElement {
     this._lastSettings = S;
     const todayKey = new Date().toDateString();
 
-    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S, stateObj.attributes.nutrition_totals, stateObj.attributes.nutrition_coverage, stateObj.attributes.water_liters, stateObj.attributes.water_coverage]);
+    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S, stateObj.attributes.nutrition_totals, stateObj.attributes.nutrition_coverage, stateObj.attributes.nutrition_extras, stateObj.attributes.nutrition_extras_coverage, stateObj.attributes.water_liters, stateObj.attributes.water_coverage, !!this._nutritionExpanded]);
     if(!force && renderHash === this._lastRenderHash) return;
     this._lastRenderHash = renderHash;
 
@@ -568,8 +580,13 @@ class SmartHomePantryCard extends HTMLElement {
     const waterLiters = this._num(stateObj.attributes.water_liters) || 0;
     const waterCov = stateObj.attributes.water_coverage || {};
     if(Number(cov.total_lots || 0) > 0 || Number(waterCov.water_lots || 0) > 0){
+      const expanded=!!this._nutritionExpanded;
       const sum = this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"});
-      sum.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText,marginBottom:"6px"},{text:"\ud83d\udcca "+this._t("nutrition_title")}));
+      const titleRow=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",marginBottom:"6px",cursor:"pointer",userSelect:"none"});
+      titleRow.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText},{text:"\ud83d\udcca "+this._t("nutrition_title")}));
+      titleRow.appendChild(this._el("div",{fontSize:"11px",fontWeight:"600",color:BLUE,whiteSpace:"nowrap"},{text:this._t("nutrition_details")+" "+(expanded?"\u25be":"\u25b8")}));
+      titleRow.addEventListener("click",()=>{ this._nutritionExpanded=!this._nutritionExpanded; this._render(true); });
+      sum.appendChild(titleRow);
       const table = this._el("table",{width:"100%",borderCollapse:"collapse",fontSize:"13px",marginTop:"2px"});
       const thead = this._el("thead");
       const headRow = this._el("tr");
@@ -580,16 +597,39 @@ class SmartHomePantryCard extends HTMLElement {
       thead.appendChild(headRow);
       table.appendChild(thead);
       const tbody = this._el("tbody");
-      const addNutritionRow = (label, value, valueColor)=>{
+      const addNutritionRow = (label, value, valueColor, coverageNote)=>{
         const row = this._el("tr");
         row.appendChild(this._el("td",{padding:"5px 6px",color:primaryText,fontWeight:"600",borderBottom:"1px solid "+divider},{text:label}));
-        row.appendChild(this._el("td",{padding:"5px 6px",textAlign:"right",color:valueColor||primaryText,fontWeight:"700",borderBottom:"1px solid "+divider},{text:value}));
+        const valCell=this._el("td",{padding:"5px 6px",textAlign:"right",color:valueColor||primaryText,fontWeight:"700",borderBottom:"1px solid "+divider});
+        valCell.appendChild(this._el("div",{},{text:value}));
+        if(coverageNote){
+          valCell.appendChild(this._el("div",{fontSize:"10px",fontWeight:"400",color:secondaryText},{text:coverageNote}));
+        }
+        row.appendChild(valCell);
         tbody.appendChild(row);
       };
       addNutritionRow(this._t("nutrition_calories"),this._fmtNum(totals.kcal)+" kcal");
       addNutritionRow(this._t("nutrition_protein"),this._fmtNum(totals.protein_g)+" g");
       addNutritionRow(this._t("nutrition_carbs"),this._fmtNum(totals.carbs_g)+" g");
       addNutritionRow(this._t("nutrition_fat"),this._fmtNum(totals.fat_g)+" g");
+      if(expanded){
+        const extras=stateObj.attributes.nutrition_extras || {};
+        const extraCov=stateObj.attributes.nutrition_extras_coverage || {};
+        const extraRows=[
+          ["saturated_fat","nutrition_saturated_fat"],
+          ["sugars","nutrition_sugars"],
+          ["fiber","nutrition_fiber"],
+          ["salt","nutrition_salt"]
+        ];
+        extraRows.forEach(([key,labelKey])=>{
+          const ec=extraCov[key]||{};
+          const lots=Number(ec.lots||0);
+          const total=Number(ec.total_lots||0);
+          const value=(lots>0 && extras[key]!=null) ? this._fmtNum(extras[key],0)+" g" : "\u2014";
+          const note=total>0 ? this._t("nutrition_coverage_short",{lots:lots,total:total}) : "";
+          addNutritionRow(this._t(labelKey),value,undefined,note);
+        });
+      }
       if(Number(waterCov.water_lots || 0) > 0){
         let waterValue = this._fmtNum(waterLiters,2)+" L";
         const waterMissing = Number(waterCov.missing_lots || 0);

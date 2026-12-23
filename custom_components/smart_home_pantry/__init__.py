@@ -127,6 +127,11 @@ async def async_setup_entry(hass, entry):
     data.setdefault("card_settings", {})
     data.setdefault("nutrition_totals", {"kcal": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0})
     data.setdefault("nutrition_coverage", {"lots": 0, "total_lots": 0, "pieces": 0, "total_pieces": 0, "missing_lots": 0})
+    data.setdefault("nutrition_extras", {"saturated_fat": 0, "sugars": 0, "fiber": 0, "salt": 0})
+    data.setdefault("nutrition_extras_coverage", {
+        key: {"lots": 0, "total_lots": 0, "pieces": 0, "total_pieces": 0}
+        for key in ("saturated_fat", "sugars", "fiber", "salt")
+    })
     data.setdefault("water_liters", 0.0)
     data.setdefault("water_coverage", {"water_lots": 0, "covered_lots": 0, "pieces": 0, "covered_pieces": 0, "missing_lots": 0})
 
@@ -158,7 +163,17 @@ async def async_setup_entry(hass, entry):
         if isinstance(info, dict):
             preserve_manual = lot.get("nutrition_source") == "manual" and not force_nutrition
             if info.get("nutrition") is not None:
-                if force_nutrition or not preserve_manual:
+                if preserve_manual:
+                    existing = dict(lot.get("nutrition") or {})
+                    merged = dict(info["nutrition"])
+                    for key in ("kcal", "protein", "carbs", "fat"):
+                        merged[key] = existing.get(key)
+                    for key in ("saturated_fat", "sugars", "fiber", "salt"):
+                        if merged.get(key) is None and existing.get(key) is not None:
+                            merged[key] = existing.get(key)
+                    lot["nutrition"] = merged
+                    lot["nutrition_source"] = "manual"
+                else:
                     lot["nutrition"] = dict(info["nutrition"])
                     lot["nutrition_source"] = info.get("nutrition_source")
             elif force_nutrition and not preserve_manual:
@@ -234,7 +249,7 @@ async def async_setup_entry(hass, entry):
                 values[key] = base.get(key)
 
         nutrition = {key: values.get(key) for key in keys}
-        for extra in ("sugars", "fiber", "salt"):
+        for extra in ("saturated_fat", "sugars", "fiber", "salt"):
             nutrition[extra] = base.get(extra)
 
         source = "manual" if any(nutrition.get(key) is not None for key in keys) else None
@@ -290,6 +305,11 @@ async def async_setup_entry(hass, entry):
         water_covered_pieces = 0
         water_missing_lots = 0
 
+        extra_keys = ("saturated_fat", "sugars", "fiber", "salt")
+        extras = {key: 0.0 for key in extra_keys}
+        extra_lots = {key: 0 for key in extra_keys}
+        extra_pieces = {key: 0 for key in extra_keys}
+
         for lot in data["products"]:
             qty = int(lot.get("quantity", 0) or 0)
             if qty <= 0:
@@ -310,14 +330,30 @@ async def async_setup_entry(hass, entry):
                 and package_unit in ("g", "ml")
             )
 
-            if nutrition_complete(nutrition) and package_ok:
+            if package_ok:
                 factor = package_size / 100.0 * qty
-                totals["kcal"] += float(nutrition.get("kcal") or 0) * factor
-                totals["protein_g"] += float(nutrition.get("protein") or 0) * factor
-                totals["carbs_g"] += float(nutrition.get("carbs") or 0) * factor
-                totals["fat_g"] += float(nutrition.get("fat") or 0) * factor
-                covered_lots += 1
-                covered_pieces += qty
+                if nutrition_complete(nutrition):
+                    totals["kcal"] += float(nutrition.get("kcal") or 0) * factor
+                    totals["protein_g"] += float(nutrition.get("protein") or 0) * factor
+                    totals["carbs_g"] += float(nutrition.get("carbs") or 0) * factor
+                    totals["fat_g"] += float(nutrition.get("fat") or 0) * factor
+                    covered_lots += 1
+                    covered_pieces += qty
+                else:
+                    missing_lots += 1
+
+                if isinstance(nutrition, dict):
+                    for key in extra_keys:
+                        raw = nutrition.get(key)
+                        if raw is None:
+                            continue
+                        try:
+                            value = float(raw)
+                        except (TypeError, ValueError):
+                            continue
+                        extras[key] += value * factor
+                        extra_lots[key] += 1
+                        extra_pieces[key] += qty
             else:
                 missing_lots += 1
 
@@ -338,6 +374,16 @@ async def async_setup_entry(hass, entry):
             "pieces": covered_pieces,
             "total_pieces": total_pieces,
             "missing_lots": missing_lots,
+        }
+        data["nutrition_extras"] = {key: int(round(value)) for key, value in extras.items()}
+        data["nutrition_extras_coverage"] = {
+            key: {
+                "lots": extra_lots[key],
+                "total_lots": total_lots,
+                "pieces": extra_pieces[key],
+                "total_pieces": total_pieces,
+            }
+            for key in extra_keys
         }
         data["water_liters"] = round(water_liters, 2)
         data["water_coverage"] = {

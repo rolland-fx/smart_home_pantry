@@ -119,6 +119,7 @@ def normalize_nutrition(product, is_water=False):
         "protein": _nutriment_value(nutriments, "proteins_100g"),
         "carbs": _nutriment_value(nutriments, "carbohydrates_100g"),
         "fat": _nutriment_value(nutriments, "fat_100g"),
+        "saturated_fat": _nutriment_value(nutriments, "saturated-fat_100g"),
         "sugars": _nutriment_value(nutriments, "sugars_100g"),
         "fiber": _nutriment_value(nutriments, "fiber_100g"),
         "salt": _nutriment_value(nutriments, "salt_100g"),

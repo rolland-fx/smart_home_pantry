@@ -71,6 +71,11 @@ class PantrySensor(SensorEntity):
                 "settings": dict(data.get("card_settings", {})),
                 "nutrition_totals": dict(data.get("nutrition_totals", {})),
                 "nutrition_coverage": dict(data.get("nutrition_coverage", {})),
+                "nutrition_extras": dict(data.get("nutrition_extras", {})),
+                "nutrition_extras_coverage": {
+                    key: dict(value)
+                    for key, value in (data.get("nutrition_extras_coverage") or {}).items()
+                },
                 "water_liters": data.get("water_liters", 0.0),
                 "water_coverage": dict(data.get("water_coverage", {})),
             }
