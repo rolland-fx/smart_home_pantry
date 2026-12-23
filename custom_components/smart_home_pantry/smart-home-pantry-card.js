@@ -129,6 +129,13 @@ const SHP_I18N = {
     nutrition_field_missing: "mancante",
     nutrition_satfat_invalid: "I grassi saturi non possono superare i grassi totali.",
     nutrition_extras_section: "Altri nutrienti",
+    projection_title: "Disponibilita nel tempo",
+    projection_show: "Mostra",
+    projection_hide: "Nascondi",
+    projection_subtitle: "Proiezione mensile su 18 mesi da {month}",
+    projection_calories: "Calorie disponibili",
+    projection_water: "Acqua disponibile",
+    projection_partial: "Dati parziali: alcuni lotti senza valori nutrizionali o formato non sono inclusi.",
     err_nutrition: "Errore durante l'aggiornamento dei valori nutrizionali",
     support: "\u2615 Sostieni il progetto"
   },
@@ -260,6 +267,13 @@ const SHP_I18N = {
     nutrition_field_missing: "missing",
     nutrition_satfat_invalid: "Saturated fat cannot exceed total fat.",
     nutrition_extras_section: "Other nutrients",
+    projection_title: "Availability over time",
+    projection_show: "Show",
+    projection_hide: "Hide",
+    projection_subtitle: "18-month monthly projection from {month}",
+    projection_calories: "Calories available",
+    projection_water: "Water available",
+    projection_partial: "Partial data: some lots without nutrition values or package size are not included.",
     err_nutrition: "Error updating nutrition values",
     support: "\u2615 Support the project"
   }
@@ -364,6 +378,159 @@ class SmartHomePantryCard extends HTMLElement {
     return {liters:liters, missing:missing};
   }
 
+  _monthLocale(){
+    return this._lang()==="it" ? "it-IT" : "en-US";
+  }
+
+  _monthLabel(bucket, shortYear){
+    const d=new Date(bucket.year, bucket.month, 1);
+    if(shortYear){
+      return d.toLocaleDateString(this._monthLocale(),{month:"short"})+" "+String(bucket.year).slice(2);
+    }
+    return d.toLocaleDateString(this._monthLocale(),{month:"short",year:"numeric"});
+  }
+
+  _projectionBuckets(products){
+    const now=new Date();
+    const buckets=[];
+    for(let i=0;i<18;i++){
+      const d=new Date(now.getFullYear(), now.getMonth()+i, 1);
+      buckets.push({
+        key:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"),
+        year:d.getFullYear(),
+        month:d.getMonth(),
+        kcal:0,
+        water:0
+      });
+    }
+    const startKey=buckets[0].key;
+    const lots=[];
+    let totalLots=0, missingNutrition=0, missingWater=0;
+    (products||[]).forEach(p=>{
+      const qty=Number(p.quantity||0);
+      if(qty<=0) return;
+      const exp=p.expiry_date ? String(p.expiry_date).slice(0,7) : null;
+      if(exp && exp<startKey) return;
+      totalLots++;
+      const pkg=this._packageInfo(p);
+      const n=p.nutrition;
+      const hasKcal=!!(pkg && n && this._nutritionComplete(n));
+      if(!hasKcal && !p.is_water) missingNutrition++;
+      let kcal=0, water=0;
+      if(pkg){
+        const factor=pkg.size/100*qty;
+        if(hasKcal){
+          const k=this._num(n.kcal);
+          if(k!==null) kcal=Math.max(0,k*factor);
+        }
+        if(p.is_water) water=Math.max(0,pkg.size*qty/1000);
+      } else if(p.is_water){
+        missingWater++;
+      }
+      if(hasKcal || p.is_water) lots.push({exp:exp, kcal:kcal, water:water});
+    });
+    buckets.forEach(b=>{
+      lots.forEach(l=>{
+        if(!l.exp || l.exp>=b.key){
+          b.kcal+=l.kcal;
+          b.water+=l.water;
+        }
+      });
+    });
+    return {buckets:buckets, totalLots:totalLots, missingNutrition:missingNutrition, missingWater:missingWater};
+  }
+
+  _svgEl(tag, attrs){
+    const el=document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if(attrs){
+      for(const k in attrs){
+        if(attrs[k]!=null) el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    return el;
+  }
+
+  _appendProjectionChart(parent, buckets, valueKey, color, label, fmtValue, primaryText, secondaryText){
+    const header=this._el("div",{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",marginTop:"10px",fontSize:"12px",fontWeight:"700",color:primaryText});
+    header.appendChild(this._el("div",{},{text:label}));
+    const readout=this._el("div",{fontWeight:"700",color:color,whiteSpace:"nowrap"},{text:""});
+    header.appendChild(readout);
+    parent.appendChild(header);
+
+    const W=320, H=112, padL=44, padR=8, padT=8, padB=20;
+    const plotW=W-padL-padR, plotH=H-padT-padB;
+    const vals=buckets.map(b=>Number(b[valueKey]||0));
+    const max=Math.max.apply(null, [0].concat(vals));
+    const scaleMax=max>0 ? max : 1;
+    const n=buckets.length;
+    const colW=plotW/n;
+    const x=i=>padL+(i+0.5)*colW;
+    const y=v=>padT+plotH*(1-Math.max(0,Math.min(v,scaleMax))/scaleMax);
+
+    const svg=this._svgEl("svg",{viewBox:"0 0 "+W+" "+H,style:"display:block;width:100%;height:auto;overflow:visible","aria-label":label});
+
+    const baseline=this._svgEl("line",{x1:padL,y1:padT+plotH,x2:padL+plotW,y2:padT+plotH,"stroke-width":"1"});
+    baseline.style.stroke=secondaryText;
+    baseline.style.opacity="0.25";
+    svg.appendChild(baseline);
+
+    let step="";
+    vals.forEach((v,i)=>{
+      const px=x(i).toFixed(1), py=y(v).toFixed(1);
+      if(i===0){
+        step+="M "+px+" "+py;
+      } else {
+        const prevY=y(vals[i-1]).toFixed(1);
+        step+=" L "+px+" "+prevY+" L "+px+" "+py;
+      }
+    });
+    const area=step+" L "+x(n-1).toFixed(1)+" "+y(0).toFixed(1)+" L "+x(0).toFixed(1)+" "+y(0).toFixed(1)+" Z";
+    svg.appendChild(this._svgEl("path",{d:area,fill:color,"fill-opacity":"0.12",stroke:"none"}));
+    svg.appendChild(this._svgEl("path",{d:step,fill:"none",stroke:color,"stroke-width":"2","stroke-linejoin":"round","stroke-linecap":"round"}));
+
+    const maxLbl=this._svgEl("text",{x:padL-4,y:padT+4,"text-anchor":"end"});
+    maxLbl.style.fill=secondaryText; maxLbl.style.fontSize="8px";
+    maxLbl.textContent=fmtValue(max);
+    svg.appendChild(maxLbl);
+    const zeroLbl=this._svgEl("text",{x:padL-4,y:padT+plotH+3,"text-anchor":"end"});
+    zeroLbl.style.fill=secondaryText; zeroLbl.style.fontSize="8px";
+    zeroLbl.textContent="0";
+    svg.appendChild(zeroLbl);
+
+    const ticks=[0, Math.floor((n-1)/3), Math.floor(2*(n-1)/3), n-1];
+    Array.from(new Set(ticks)).forEach(i=>{
+      const t=this._svgEl("text",{x:x(i).toFixed(1),y:H-6,"text-anchor":i===0?"start":(i===n-1?"end":"middle")});
+      t.style.fill=secondaryText; t.style.fontSize="8px";
+      t.textContent=this._monthLabel(buckets[i], true);
+      svg.appendChild(t);
+    });
+
+    const marker=this._svgEl("circle",{r:"3",fill:color,stroke:"#fff","stroke-width":"1"});
+    marker.style.pointerEvents="none";
+    svg.appendChild(marker);
+
+    const update=idx=>{
+      readout.textContent=this._monthLabel(buckets[idx])+" · "+fmtValue(vals[idx]);
+      marker.setAttribute("cx", x(idx).toFixed(1));
+      marker.setAttribute("cy", y(vals[idx]).toFixed(1));
+    };
+    update(0);
+
+    buckets.forEach((b,i)=>{
+      const r=this._svgEl("rect",{x:(padL+i*colW).toFixed(1),y:padT,width:colW.toFixed(1),height:plotH,fill:"transparent","pointer-events":"all"});
+      r.style.cursor="pointer";
+      const title=this._svgEl("title");
+      title.textContent=this._monthLabel(b)+" — "+fmtValue(vals[i]);
+      r.appendChild(title);
+      const ev=()=>update(i);
+      r.addEventListener("mouseenter",ev);
+      r.addEventListener("click",ev);
+      r.addEventListener("touchstart",ev,{passive:true});
+      svg.appendChild(r);
+    });
+    parent.appendChild(svg);
+  }
+
   _normalizePackageInput(value, unit){
     const n=this._num(String(value||"").replace(",","."));
     if(n===null || n<=0) return null;
@@ -452,6 +619,28 @@ class SmartHomePantryCard extends HTMLElement {
     return "\ud83d\udce6";
   }
 
+  connectedCallback(){
+    if(super.connectedCallback) super.connectedCallback();
+    this._scheduleDateRefresh();
+  }
+
+  disconnectedCallback(){
+    if(this._dateTimer){ clearTimeout(this._dateTimer); this._dateTimer=null; }
+    if(super.disconnectedCallback) super.disconnectedCallback();
+  }
+
+  _scheduleDateRefresh(){
+    if(this._dateTimer) clearTimeout(this._dateTimer);
+    const now=new Date();
+    const next=new Date(now.getFullYear(), now.getMonth(), now.getDate()+1, 0, 0, 5);
+    const ms=Math.max(1000, next.getTime()-now.getTime());
+    this._dateTimer=setTimeout(()=>{
+      this._dateTimer=null;
+      this._render(true);
+      this._scheduleDateRefresh();
+    }, ms);
+  }
+
   set hass(hass){ this._hass = hass; this._render(false); }
 
   _render(force){
@@ -479,7 +668,7 @@ class SmartHomePantryCard extends HTMLElement {
     this._lastSettings = S;
     const todayKey = new Date().toDateString();
 
-    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S, stateObj.attributes.nutrition_totals, stateObj.attributes.nutrition_coverage, stateObj.attributes.nutrition_extras, stateObj.attributes.nutrition_extras_coverage, stateObj.attributes.water_liters, stateObj.attributes.water_coverage, !!this._nutritionExpanded]);
+    const renderHash = JSON.stringify([todayKey, stateObj.state, stateObj.attributes.unique_products, products, S, stateObj.attributes.nutrition_totals, stateObj.attributes.nutrition_coverage, stateObj.attributes.nutrition_extras, stateObj.attributes.nutrition_extras_coverage, stateObj.attributes.water_liters, stateObj.attributes.water_coverage, !!this._nutritionExpanded, !!this._projectionExpanded]);
     if(!force && renderHash === this._lastRenderHash) return;
     this._lastRenderHash = renderHash;
 
@@ -678,6 +867,28 @@ class SmartHomePantryCard extends HTMLElement {
         sum.appendChild(this._el("div",{fontSize:"11px",color:Number(cov.missing_lots||0)>0?ORANGE:secondaryText,marginTop:"6px"},{text:covText}));
       }
       body.appendChild(sum);
+    }
+
+    const projection=this._projectionBuckets(products);
+    const projBuckets=projection.buckets;
+    const hasProjection=projBuckets.some(b=>Number(b.kcal)>0 || Number(b.water)>0);
+    if(products.length>0 && hasProjection){
+      const pExpanded=!!this._projectionExpanded;
+      const pSum=this._el("div",{background:secBg,border:"1px solid "+divider,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"});
+      const pTitleRow=this._el("div",{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",cursor:"pointer",userSelect:"none"});
+      pTitleRow.appendChild(this._el("div",{fontSize:"13px",fontWeight:"800",color:primaryText},{text:"\ud83d\udcc8 "+this._t("projection_title")}));
+      pTitleRow.appendChild(this._el("div",{fontSize:"11px",fontWeight:"600",color:BLUE,whiteSpace:"nowrap"},{text:this._t(pExpanded?"projection_hide":"projection_show")+" "+(pExpanded?"\u25be":"\u25b8")}));
+      pTitleRow.addEventListener("click",()=>{ this._projectionExpanded=!this._projectionExpanded; this._render(true); });
+      pSum.appendChild(pTitleRow);
+      if(pExpanded){
+        pSum.appendChild(this._el("div",{fontSize:"11px",color:secondaryText,marginTop:"4px"},{text:this._t("projection_subtitle",{month:this._monthLabel(projBuckets[0])})}));
+        if(projection.missingNutrition>0 || projection.missingWater>0){
+          pSum.appendChild(this._el("div",{fontSize:"10px",color:ORANGE,marginTop:"3px"},{text:"\u26a0\ufe0f "+this._t("projection_partial")}));
+        }
+        this._appendProjectionChart(pSum,projBuckets,"kcal",ORANGE,"\ud83d\udd25 "+this._t("projection_calories"),v=>this._fmtNum(v)+" kcal",primaryText,secondaryText);
+        this._appendProjectionChart(pSum,projBuckets,"water",BLUE,"\ud83d\udca7 "+this._t("projection_water"),v=>this._fmtNum(v,2)+" L",primaryText,secondaryText);
+      }
+      body.appendChild(pSum);
     }
 
     const grouped={};
