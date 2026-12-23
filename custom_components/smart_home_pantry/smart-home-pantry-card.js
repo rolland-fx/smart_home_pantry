@@ -1347,6 +1347,7 @@ class SmartHomePantryCard extends HTMLElement {
   }
 
   _openNutritionModal(lot){
+    const ORANGE="#fb8c00";
     const ov=this._overlay();
     const box=this._modalBox("440px");
     const close=()=>ov.remove();
