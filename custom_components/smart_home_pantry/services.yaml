@@ -256,7 +256,7 @@ refresh_nutrition:
 
 update_nutrition:
   name: Update Nutrition
-  description: Imposta manualmente calorie, proteine, carboidrati e grassi per 100 g/ml per un prodotto, applicandoli a tutti i lotti dello stesso codice a barre. I valori manuali non vengono sovrascritti dagli aggiornamenti Open Food Facts.
+  description: Imposta manualmente calorie, proteine, carboidrati, grassi, grassi saturi, zuccheri, fibre e sale per 100 g/ml per un prodotto, applicandoli a tutti i lotti dello stesso codice a barre. I valori manuali non vengono sovrascritti dagli aggiornamenti Open Food Facts.
   fields:
     barcode:
       name: Codice a barre
@@ -303,6 +303,50 @@ update_nutrition:
       description: Grassi per 100 g/ml. Lascia vuoto per rimuoverlo.
       required: false
       example: 0.1
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    saturated_fat:
+      name: Grassi saturi (g per 100 g/ml)
+      description: Grassi saturi per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 0.1
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    sugars:
+      name: Zuccheri (g per 100 g/ml)
+      description: Zuccheri per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 1.2
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    fiber:
+      name: Fibre (g per 100 g/ml)
+      description: Fibre per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 2.5
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    salt:
+      name: Sale (g per 100 g/ml)
+      description: Sale per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 0.5
       selector:
         number:
           min: 0

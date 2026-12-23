@@ -124,6 +124,11 @@ const SHP_I18N = {
     nutrition_saved: "Valori nutrizionali aggiornati",
     nutrition_reset: "Valori nutrizionali ripristinati da Open Food Facts",
     nutrition_at_least_one: "Inserisci almeno un valore numerico.",
+    nutrition_missing_list: "Mancano: {list}",
+    nutrition_fill: "Compila",
+    nutrition_field_missing: "mancante",
+    nutrition_satfat_invalid: "I grassi saturi non possono superare i grassi totali.",
+    nutrition_extras_section: "Altri nutrienti",
     err_nutrition: "Errore durante l'aggiornamento dei valori nutrizionali",
     support: "\u2615 Sostieni il progetto"
   },
@@ -250,6 +255,11 @@ const SHP_I18N = {
     nutrition_saved: "Nutrition values updated",
     nutrition_reset: "Nutrition values restored from Open Food Facts",
     nutrition_at_least_one: "Enter at least one numeric value.",
+    nutrition_missing_list: "Missing: {list}",
+    nutrition_fill: "Fill in",
+    nutrition_field_missing: "missing",
+    nutrition_satfat_invalid: "Saturated fat cannot exceed total fat.",
+    nutrition_extras_section: "Other nutrients",
     err_nutrition: "Error updating nutrition values",
     support: "\u2615 Support the project"
   }
@@ -302,6 +312,24 @@ class SmartHomePantryCard extends HTMLElement {
   _nutritionComplete(n){
     if(!n) return false;
     return ["kcal","protein","carbs","fat"].every(k=>this._num(n[k])!==null);
+  }
+
+  _extraNutrientKeys(){
+    return ["saturated_fat","sugars","fiber","salt"];
+  }
+
+  _extraMissingKeys(n){
+    const keys=this._extraNutrientKeys();
+    if(!n) return keys.slice();
+    return keys.filter(k=>{
+      const v=this._num(n[k]);
+      if(v===null) return true;
+      if(k==="saturated_fat"){
+        const fat=this._num(n.fat);
+        if(fat!==null && v>fat+0.01) return true;
+      }
+      return false;
+    });
   }
 
   _packageInfo(lot){
@@ -712,6 +740,20 @@ class SmartHomePantryCard extends HTMLElement {
         }
         if(metaLot.nutrition_source==="manual"){
           nutWrap.appendChild(this._el("div",{color:ORANGE,fontWeight:"700"},{text:"\u270f\ufe0f "+this._t("nutrition_manual_badge")}));
+        }
+        if(!metaLot.is_water){
+          const missingExtras=this._extraMissingKeys(n);
+          if(missingExtras.length){
+            const missRow=this._el("div",{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px",marginTop:"3px",color:ORANGE,fontWeight:"700"});
+            const missList=missingExtras.map(k=>this._t("nutrition_"+k)).join(", ");
+            missRow.appendChild(this._el("span",{},{text:"\u26a0\ufe0f "+this._t("nutrition_missing_list",{list:missList})}));
+            if(metaLot.barcode){
+              const fillBtn=this._el("button",{border:"1px solid "+ORANGE,background:"transparent",color:ORANGE,borderRadius:"6px",padding:"1px 6px",fontSize:"10px",fontWeight:"700",cursor:"pointer"},{text:"\u270f\ufe0f "+this._t("nutrition_fill")});
+              fillBtn.addEventListener("click",(e)=>{ e.stopPropagation(); this._openNutritionModal(metaLot); });
+              missRow.appendChild(fillBtn);
+            }
+            nutWrap.appendChild(missRow);
+          }
         }
         if(metaLot.is_water){
           nutWrap.appendChild(this._el("div",{color:BLUE,fontWeight:"600"},{text:"\ud83d\udca7 "+this._t("nutrition_water_zero")}));
@@ -1314,21 +1356,42 @@ class SmartHomePantryCard extends HTMLElement {
     bodyM.appendChild(this._el("div",{fontSize:"12px",color:"#666",marginBottom:"14px"},{text:this._t("nutrition_hint")}));
 
     const current=lot.nutrition || {};
-    const grid=this._el("div",{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"18px"});
-    const mkField=(key,label)=>{
+    const grid=this._el("div",{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"14px"});
+    const mkField=(key,label,gridEl,missing)=>{
       const wrap=this._el("div");
-      wrap.appendChild(this._el("label",{display:"block",fontSize:"12px",color:"#555",marginBottom:"4px"},{text:label}));
-      const inp=this._input({type:"number",min:0,value:(current[key]!=null?current[key]:""),width:"100%"});
+      const lbl=this._el("label",{display:"block",fontSize:"12px",color:"#555",marginBottom:"4px"},{text:label});
+      if(missing){
+        lbl.appendChild(this._el("span",{marginLeft:"6px",color:ORANGE,fontWeight:"700",fontSize:"10px"},{text:"\u26a0\ufe0f "+this._t("nutrition_field_missing")}));
+      }
+      wrap.appendChild(lbl);
+      const inpOpts={type:"number",min:0,value:(current[key]!=null?current[key]:""),width:"100%"};
+      if(missing) inpOpts.borderColor=ORANGE;
+      const inp=this._input(inpOpts);
       inp.step="any";
       wrap.appendChild(inp);
-      grid.appendChild(wrap);
+      gridEl.appendChild(wrap);
       return inp;
     };
-    const kcalInp=mkField("kcal",this._t("nutrition_calories")+" (kcal)");
-    const proteinInp=mkField("protein",this._t("nutrition_protein")+" (g)");
-    const carbsInp=mkField("carbs",this._t("nutrition_carbs")+" (g)");
-    const fatInp=mkField("fat",this._t("nutrition_fat")+" (g)");
+    const kcalInp=mkField("kcal",this._t("nutrition_calories")+" (kcal)",grid,false);
+    const proteinInp=mkField("protein",this._t("nutrition_protein")+" (g)",grid,false);
+    const carbsInp=mkField("carbs",this._t("nutrition_carbs")+" (g)",grid,false);
+    const fatInp=mkField("fat",this._t("nutrition_fat")+" (g)",grid,false);
     bodyM.appendChild(grid);
+
+    bodyM.appendChild(this._el("div",{fontSize:"12px",color:"#555",fontWeight:"700",margin:"4px 0 8px"},{text:this._t("nutrition_extras_section")}));
+    const extraGrid=this._el("div",{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"18px"});
+    const missingSet=new Set(this._extraMissingKeys(current));
+    const extraDefs=[
+      ["saturated_fat",this._t("nutrition_saturated_fat")+" (g)"],
+      ["sugars",this._t("nutrition_sugars")+" (g)"],
+      ["fiber",this._t("nutrition_fiber")+" (g)"],
+      ["salt",this._t("nutrition_salt")+" (g)"]
+    ];
+    const extraInputs={};
+    extraDefs.forEach(([key,label])=>{
+      extraInputs[key]=mkField(key,label,extraGrid,missingSet.has(key));
+    });
+    bodyM.appendChild(extraGrid);
 
     const parseVal=(inp)=>{
       const raw=String(inp.value||"").trim();
@@ -1363,8 +1426,18 @@ class SmartHomePantryCard extends HTMLElement {
     box.appendChild(bodyM); ov.appendChild(box); document.body.appendChild(ov);
     ov.addEventListener("click",(e)=>{ if(e.target===ov) close(); });
 
+    const fieldDefs=[
+      ["kcal",kcalInp],
+      ["protein",proteinInp],
+      ["carbs",carbsInp],
+      ["fat",fatInp],
+      ["saturated_fat",extraInputs.saturated_fat],
+      ["sugars",extraInputs.sugars],
+      ["fiber",extraInputs.fiber],
+      ["salt",extraInputs.salt]
+    ];
     save.onclick=async()=>{
-      const parsed=[parseVal(kcalInp),parseVal(proteinInp),parseVal(carbsInp),parseVal(fatInp)];
+      const parsed=fieldDefs.map(([key,inp])=>parseVal(inp));
       if(parsed.some(p=>!p.ok)){
         alert(this._t("nutrition_at_least_one"));
         return;
@@ -1373,8 +1446,23 @@ class SmartHomePantryCard extends HTMLElement {
         alert(this._t("nutrition_at_least_one"));
         return;
       }
+      const incoming={};
+      fieldDefs.forEach(([key],idx)=>{ incoming[key]=parsed[idx].value; });
+      if(incoming.saturated_fat!==null && incoming.fat!==null && incoming.saturated_fat>incoming.fat+0.01){
+        alert(this._t("nutrition_satfat_invalid"));
+        return;
+      }
       const payload={barcode:lot.barcode};
-      ["kcal","protein","carbs","fat"].forEach((key,idx)=>{ payload[key]=parsed[idx].value; });
+      let changed=0;
+      fieldDefs.forEach(([key])=>{
+        const orig=this._num(current[key]);
+        const val=incoming[key];
+        if(val!==orig){
+          payload[key]=val;
+          changed++;
+        }
+      });
+      if(!changed){ close(); return; }
       save.disabled=true; save.textContent="...";
       try{
         await this._hass.callService("smart_home_pantry","update_nutrition",payload);

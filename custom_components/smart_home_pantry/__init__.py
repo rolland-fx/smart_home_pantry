@@ -52,6 +52,10 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor"]
 
+_CORE_NUTRIENTS = ("kcal", "protein", "carbs", "fat")
+_EXTRA_NUTRIENTS = ("saturated_fat", "sugars", "fiber", "salt")
+_ALL_NUTRIENTS = _CORE_NUTRIENTS + _EXTRA_NUTRIENTS
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass, config):
@@ -115,6 +119,13 @@ async def async_setup_entry(hass, entry):
         p.setdefault("package_unit", None)
         p.setdefault("package_source", None)
         p.setdefault("nutrition_checked", False)
+        manual_fields = p.get("nutrition_manual_fields")
+        if not isinstance(manual_fields, list):
+            manual_fields = []
+        manual_fields = [key for key in manual_fields if key in _ALL_NUTRIENTS]
+        if p.get("nutrition_source") == "manual" and not manual_fields:
+            manual_fields = list(_CORE_NUTRIENTS)
+        p["nutrition_manual_fields"] = manual_fields
 
     data.setdefault("expiring_count", 0)
     data.setdefault("expired_count", 0)
@@ -130,7 +141,7 @@ async def async_setup_entry(hass, entry):
     data.setdefault("nutrition_extras", {"saturated_fat": 0, "sugars": 0, "fiber": 0, "salt": 0})
     data.setdefault("nutrition_extras_coverage", {
         key: {"lots": 0, "total_lots": 0, "pieces": 0, "total_pieces": 0}
-        for key in ("saturated_fat", "sugars", "fiber", "salt")
+        for key in _EXTRA_NUTRIENTS
     })
     data.setdefault("water_liters", 0.0)
     data.setdefault("water_coverage", {"water_lots": 0, "covered_lots": 0, "pieces": 0, "covered_pieces": 0, "missing_lots": 0})
@@ -161,24 +172,31 @@ async def async_setup_entry(hass, entry):
         if not isinstance(lot, dict):
             return
         if isinstance(info, dict):
-            preserve_manual = lot.get("nutrition_source") == "manual" and not force_nutrition
+            manual_fields = []
+            if not force_nutrition:
+                raw_fields = lot.get("nutrition_manual_fields")
+                if isinstance(raw_fields, list):
+                    manual_fields = [key for key in raw_fields if key in _ALL_NUTRIENTS]
+                elif lot.get("nutrition_source") == "manual":
+                    manual_fields = list(_CORE_NUTRIENTS)
+            preserve_manual = bool(manual_fields)
             if info.get("nutrition") is not None:
                 if preserve_manual:
                     existing = dict(lot.get("nutrition") or {})
                     merged = dict(info["nutrition"])
-                    for key in ("kcal", "protein", "carbs", "fat"):
+                    for key in manual_fields:
                         merged[key] = existing.get(key)
-                    for key in ("saturated_fat", "sugars", "fiber", "salt"):
-                        if merged.get(key) is None and existing.get(key) is not None:
-                            merged[key] = existing.get(key)
                     lot["nutrition"] = merged
                     lot["nutrition_source"] = "manual"
+                    lot["nutrition_manual_fields"] = manual_fields
                 else:
                     lot["nutrition"] = dict(info["nutrition"])
                     lot["nutrition_source"] = info.get("nutrition_source")
+                    lot["nutrition_manual_fields"] = []
             elif force_nutrition and not preserve_manual:
                 lot["nutrition"] = None
                 lot["nutrition_source"] = None
+                lot["nutrition_manual_fields"] = []
             if "is_water" in info:
                 lot["is_water"] = bool(info.get("is_water"))
             if info.get("package_size") is not None and lot.get("package_source") != "user":
@@ -213,13 +231,16 @@ async def async_setup_entry(hass, entry):
                 lot["package_size"] = src.get("package_size")
                 lot["package_unit"] = src.get("package_unit")
                 lot["package_source"] = "user"
-            if src.get("nutrition_source") == "manual":
+            if src.get("nutrition_source") == "manual" or src.get("nutrition_manual_fields"):
                 lot["nutrition"] = dict(src.get("nutrition") or {})
-                lot["nutrition_source"] = "manual"
+                lot["nutrition_source"] = src.get("nutrition_source")
+                lot["nutrition_manual_fields"] = [
+                    key for key in (src.get("nutrition_manual_fields") or [])
+                    if key in _ALL_NUTRIENTS
+                ]
                 lot["nutrition_checked"] = True
 
     def _apply_manual_nutrition(barcode, call):
-        keys = ("kcal", "protein", "carbs", "fat")
         lots = [p for p in data["products"] if p.get("barcode") == barcode]
         if not lots:
             return False
@@ -227,16 +248,25 @@ async def async_setup_entry(hass, entry):
         base = {}
         for lot in lots:
             nutrition = lot.get("nutrition")
-            if isinstance(nutrition, dict) and any(nutrition.get(k) is not None for k in keys):
+            if isinstance(nutrition, dict) and any(nutrition.get(k) is not None for k in _ALL_NUTRIENTS):
                 base = dict(nutrition)
                 break
 
+        manual_fields = set()
+        for lot in lots:
+            raw_fields = lot.get("nutrition_manual_fields")
+            if isinstance(raw_fields, list):
+                manual_fields.update(key for key in raw_fields if key in _ALL_NUTRIENTS)
+            elif lot.get("nutrition_source") == "manual":
+                manual_fields.update(_CORE_NUTRIENTS)
+
         values = {}
-        for key in keys:
+        for key in _ALL_NUTRIENTS:
             if key in call.data:
                 raw = call.data.get(key)
                 if raw in (None, ""):
                     values[key] = None
+                    manual_fields.discard(key)
                     continue
                 try:
                     number = float(str(raw).replace(",", "."))
@@ -245,17 +275,25 @@ async def async_setup_entry(hass, entry):
                 if number is not None and number < 0:
                     number = None
                 values[key] = round(number, 3) if number is not None else None
+                if number is not None:
+                    manual_fields.add(key)
+                else:
+                    manual_fields.discard(key)
             else:
                 values[key] = base.get(key)
 
-        nutrition = {key: values.get(key) for key in keys}
-        for extra in ("saturated_fat", "sugars", "fiber", "salt"):
-            nutrition[extra] = base.get(extra)
-
-        source = "manual" if any(nutrition.get(key) is not None for key in keys) else None
+        has_values = any(values.get(key) is not None for key in _ALL_NUTRIENTS)
+        if manual_fields and has_values:
+            source = "manual"
+        elif has_values:
+            source = "off"
+        else:
+            source = None
+        field_list = [key for key in _ALL_NUTRIENTS if key in manual_fields]
         for lot in lots:
-            lot["nutrition"] = nutrition if source else None
+            lot["nutrition"] = dict(values) if has_values else None
             lot["nutrition_source"] = source
+            lot["nutrition_manual_fields"] = field_list if source else []
             lot["nutrition_checked"] = True
         return True
 
@@ -274,9 +312,13 @@ async def async_setup_entry(hass, entry):
     def _copy_missing_metadata(dst, src):
         if dst is None or src is None:
             return
-        if src.get("nutrition_source") == "manual" and dst.get("nutrition_source") != "manual":
+        if (src.get("nutrition_source") == "manual" or src.get("nutrition_manual_fields")) and dst.get("nutrition_source") != "manual":
             dst["nutrition"] = dict(src.get("nutrition") or {})
-            dst["nutrition_source"] = "manual"
+            dst["nutrition_source"] = src.get("nutrition_source") or "manual"
+            dst["nutrition_manual_fields"] = [
+                key for key in (src.get("nutrition_manual_fields") or [])
+                if key in _ALL_NUTRIENTS
+            ]
             dst["nutrition_checked"] = True
         elif dst.get("nutrition") is None and src.get("nutrition") is not None:
             dst["nutrition"] = dict(src["nutrition"])
@@ -305,7 +347,7 @@ async def async_setup_entry(hass, entry):
         water_covered_pieces = 0
         water_missing_lots = 0
 
-        extra_keys = ("saturated_fat", "sugars", "fiber", "salt")
+        extra_keys = _EXTRA_NUTRIENTS
         extras = {key: 0.0 for key in extra_keys}
         extra_lots = {key: 0 for key in extra_keys}
         extra_pieces = {key: 0 for key in extra_keys}
@@ -644,6 +686,7 @@ async def async_setup_entry(hass, entry):
                 "location": location,
                 "nutrition": None,
                 "nutrition_source": None,
+                "nutrition_manual_fields": [],
                 "is_water": False,
                 "package_size": None,
                 "package_unit": None,
@@ -698,6 +741,7 @@ async def async_setup_entry(hass, entry):
                 "location": location,
                 "nutrition": None,
                 "nutrition_source": None,
+                "nutrition_manual_fields": [],
                 "is_water": False,
                 "package_size": None,
                 "package_unit": None,
