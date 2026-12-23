@@ -351,6 +351,14 @@ async def async_setup_entry(hass, entry):
                             value = float(raw)
                         except (TypeError, ValueError):
                             continue
+                        if key == "saturated_fat":
+                            fat_raw = nutrition.get("fat")
+                            try:
+                                fat_value = float(fat_raw) if fat_raw is not None else None
+                            except (TypeError, ValueError):
+                                fat_value = None
+                            if fat_value is not None and value > fat_value + 0.01:
+                                continue
                         extras[key] += value * factor
                         extra_lots[key] += 1
                         extra_pieces[key] += qty
