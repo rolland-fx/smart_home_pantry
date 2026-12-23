@@ -252,7 +252,75 @@ clear_cache:
 
 refresh_nutrition:
   name: Refresh Nutrition
-  description: Riscarica da Open Food Facts i valori nutrizionali, il formato confezione e il rilevamento acqua per tutti i prodotti con codice a barre, preservando gli override manuali del formato confezione. Ricalcola anche i totali della dispensa.
+  description: Riscarica da Open Food Facts i valori nutrizionali, il formato confezione e il rilevamento acqua per tutti i prodotti con codice a barre, preservando gli override manuali del formato confezione e dei valori nutrizionali. Ricalcola anche i totali della dispensa.
+
+update_nutrition:
+  name: Update Nutrition
+  description: Imposta manualmente calorie, proteine, carboidrati e grassi per 100 g/ml per un prodotto, applicandoli a tutti i lotti dello stesso codice a barre. I valori manuali non vengono sovrascritti dagli aggiornamenti Open Food Facts.
+  fields:
+    barcode:
+      name: Codice a barre
+      description: Codice a barre del prodotto.
+      required: true
+      example: "8001505005707"
+      selector:
+        text:
+    kcal:
+      name: Calorie (kcal per 100 g/ml)
+      description: Valore energetico per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 57
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          mode: box
+    protein:
+      name: Proteine (g per 100 g/ml)
+      description: Proteine per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 0.3
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    carbs:
+      name: Carboidrati (g per 100 g/ml)
+      description: Carboidrati per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 12.5
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+    fat:
+      name: Grassi (g per 100 g/ml)
+      description: Grassi per 100 g/ml. Lascia vuoto per rimuoverlo.
+      required: false
+      example: 0.1
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.01
+          mode: box
+
+reset_nutrition:
+  name: Reset Nutrition
+  description: Ripristina i valori nutrizionali di un prodotto da Open Food Facts, rimuovendo l'override manuale. Il formato confezione manuale viene mantenuto.
+  fields:
+    barcode:
+      name: Codice a barre
+      description: Codice a barre del prodotto.
+      required: true
+      example: "8001505005707"
+      selector:
+        text:
 
 lookup_barcode:
   name: Lookup Barcode

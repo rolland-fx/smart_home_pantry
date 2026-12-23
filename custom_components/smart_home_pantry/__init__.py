@@ -152,28 +152,97 @@ async def async_setup_entry(hass, entry):
             return None
         return size, unit
 
-    def _apply_lot_metadata(lot, info, package_override=None):
+    def _apply_lot_metadata(lot, info, package_override=None, force_nutrition=False):
         if not isinstance(lot, dict):
             return
         if isinstance(info, dict):
+            preserve_manual = lot.get("nutrition_source") == "manual" and not force_nutrition
             if info.get("nutrition") is not None:
-                lot["nutrition"] = dict(info["nutrition"])
-                lot["nutrition_source"] = info.get("nutrition_source")
+                if force_nutrition or not preserve_manual:
+                    lot["nutrition"] = dict(info["nutrition"])
+                    lot["nutrition_source"] = info.get("nutrition_source")
+            elif force_nutrition and not preserve_manual:
+                lot["nutrition"] = None
+                lot["nutrition_source"] = None
             if "is_water" in info:
                 lot["is_water"] = bool(info.get("is_water"))
             if info.get("package_size") is not None and lot.get("package_source") != "user":
                 lot["package_size"] = info.get("package_size")
                 lot["package_unit"] = info.get("package_unit")
                 lot["package_source"] = info.get("package_source") or "off"
-            lot["nutrition_checked"] = bool(info.get("lookup_ok", False))
+            if preserve_manual:
+                lot["nutrition_checked"] = True
+            else:
+                lot["nutrition_checked"] = bool(info.get("lookup_ok", False))
         if package_override is not None:
             lot["package_size"], lot["package_unit"] = package_override
             lot["package_source"] = "user"
 
-    def _apply_info_to_barcode(barcode, info, package_override=None):
+    def _apply_info_to_barcode(barcode, info, package_override=None, force_nutrition=False):
         for lot in data["products"]:
             if lot.get("barcode") == barcode:
-                _apply_lot_metadata(lot, info, package_override=package_override)
+                _apply_lot_metadata(
+                    lot,
+                    info,
+                    package_override=package_override,
+                    force_nutrition=force_nutrition,
+                )
+
+    def _copy_barcode_overrides_to_lot(barcode, lot):
+        if not isinstance(lot, dict):
+            return
+        for src in data["products"]:
+            if src.get("barcode") != barcode:
+                continue
+            if src.get("package_source") == "user":
+                lot["package_size"] = src.get("package_size")
+                lot["package_unit"] = src.get("package_unit")
+                lot["package_source"] = "user"
+            if src.get("nutrition_source") == "manual":
+                lot["nutrition"] = dict(src.get("nutrition") or {})
+                lot["nutrition_source"] = "manual"
+                lot["nutrition_checked"] = True
+
+    def _apply_manual_nutrition(barcode, call):
+        keys = ("kcal", "protein", "carbs", "fat")
+        lots = [p for p in data["products"] if p.get("barcode") == barcode]
+        if not lots:
+            return False
+
+        base = {}
+        for lot in lots:
+            nutrition = lot.get("nutrition")
+            if isinstance(nutrition, dict) and any(nutrition.get(k) is not None for k in keys):
+                base = dict(nutrition)
+                break
+
+        values = {}
+        for key in keys:
+            if key in call.data:
+                raw = call.data.get(key)
+                if raw in (None, ""):
+                    values[key] = None
+                    continue
+                try:
+                    number = float(str(raw).replace(",", "."))
+                except (TypeError, ValueError):
+                    number = None
+                if number is not None and number < 0:
+                    number = None
+                values[key] = round(number, 3) if number is not None else None
+            else:
+                values[key] = base.get(key)
+
+        nutrition = {key: values.get(key) for key in keys}
+        for extra in ("sugars", "fiber", "salt"):
+            nutrition[extra] = base.get(extra)
+
+        source = "manual" if any(nutrition.get(key) is not None for key in keys) else None
+        for lot in lots:
+            lot["nutrition"] = nutrition if source else None
+            lot["nutrition_source"] = source
+            lot["nutrition_checked"] = True
+        return True
 
     def _set_package_for_barcode(barcode, package_override):
         for lot in data["products"]:
@@ -190,7 +259,11 @@ async def async_setup_entry(hass, entry):
     def _copy_missing_metadata(dst, src):
         if dst is None or src is None:
             return
-        if dst.get("nutrition") is None and src.get("nutrition") is not None:
+        if src.get("nutrition_source") == "manual" and dst.get("nutrition_source") != "manual":
+            dst["nutrition"] = dict(src.get("nutrition") or {})
+            dst["nutrition_source"] = "manual"
+            dst["nutrition_checked"] = True
+        elif dst.get("nutrition") is None and src.get("nutrition") is not None:
             dst["nutrition"] = dict(src["nutrition"])
             dst["nutrition_source"] = src.get("nutrition_source")
         if not dst.get("is_water") and src.get("is_water"):
@@ -523,6 +596,7 @@ async def async_setup_entry(hass, entry):
                 "package_source": None,
                 "nutrition_checked": False,
             }
+            _copy_barcode_overrides_to_lot(barcode, new_lot)
             _apply_lot_metadata(new_lot, info, package_override=package_override)
             data["products"].append(new_lot)
 
@@ -576,6 +650,7 @@ async def async_setup_entry(hass, entry):
                 "package_source": None,
                 "nutrition_checked": False,
             }
+            _copy_barcode_overrides_to_lot(barcode, new_lot)
             _apply_lot_metadata(new_lot, info, package_override=package_override)
             data["products"].append(new_lot)
 
@@ -842,6 +917,31 @@ async def async_setup_entry(hass, entry):
     async def handle_refresh_nutrition(call):
         await _enrich_products(force=True)
 
+    async def handle_update_nutrition(call):
+        barcode = str(call.data.get("barcode", "")).strip()
+        if not barcode:
+            _LOGGER.warning("update_nutrition: codice a barre mancante")
+            return
+        if not _apply_manual_nutrition(barcode, call):
+            _LOGGER.warning("update_nutrition: prodotto non trovato per il codice %s", barcode)
+            return
+        await save_and_refresh()
+
+    async def handle_reset_nutrition(call):
+        barcode = str(call.data.get("barcode", "")).strip()
+        if not barcode:
+            _LOGGER.warning("reset_nutrition: codice a barre mancante")
+            return
+        info = await _lookup_cached(barcode)
+        if info is None:
+            _LOGGER.warning(
+                "reset_nutrition: dati Open Food Facts non disponibili per il codice %s",
+                barcode,
+            )
+            return
+        _apply_info_to_barcode(barcode, info, force_nutrition=True)
+        await save_and_refresh()
+
     async def handle_lookup_barcode(call):
         barcode = str(call.data.get("barcode", "")).strip()
         request_id = call.data.get("request_id")
@@ -966,6 +1066,8 @@ async def async_setup_entry(hass, entry):
     services.async_register(DOMAIN, "clear_expired", handle_clear_expired)
     services.async_register(DOMAIN, "export_expired", handle_export_expired)
     services.async_register(DOMAIN, "refresh_nutrition", handle_refresh_nutrition)
+    services.async_register(DOMAIN, "update_nutrition", handle_update_nutrition)
+    services.async_register(DOMAIN, "reset_nutrition", handle_reset_nutrition)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     try:
@@ -991,6 +1093,8 @@ async def async_unload_entry(hass, entry):
         "clear_expired",
         "export_expired",
         "refresh_nutrition",
+        "update_nutrition",
+        "reset_nutrition",
     ):
         if hass.services.has_service(DOMAIN, service_name):
             hass.services.async_remove(DOMAIN, service_name)
