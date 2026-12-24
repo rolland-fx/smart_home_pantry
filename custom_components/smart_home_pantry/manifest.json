@@ -2,7 +2,7 @@
   "domain": "smart_home_pantry",
   "name": "Smart Home Pantry",
   "codeowners": [
-    "@DomoticaFacile"
+    "@rolland-fx"
   ],
   "config_flow": true,
   "dependencies": [
@@ -11,9 +11,15 @@
     "lovelace",
     "panel_custom"
   ],
-  "documentation": "https://github.com/DomoticaFacile/smart_home_pantry",
+  "documentation": "https://github.com/rolland-fx/smart_home_pantry",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/DomoticaFacile/smart_home_pantry/issues",
+  "issue_tracker": "https://github.com/rolland-fx/smart_home_pantry/issues",
   "requirements": [],
-  "version": "0.8.9"
+  "version": "0.8.9",
+  "categories": [
+    "productivity_information.shopping_groceries"
+  ],
+  "connectivity": [
+    "cloud"
+  ]
 }

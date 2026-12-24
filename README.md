@@ -5,18 +5,22 @@ ENGLISH
 A custom integration to **manage your food pantry** in Home Assistant and keep everything under control:
 - **scan the barcode** of a product and add it in seconds
 - track **expiry dates**, even with multiple lots of the same product
+- track **nutrition**: calories, protein, carbs, fat, saturated fat, sugars, fiber and salt with coverage indicators
+- track **stored water** in litres
+- set **package sizes** in g/ml with per-lot overrides
+- correct **nutrition values manually** and fill in missing extra nutrients
+- view **monthly calorie and water availability projections** based on expiry dates
 - know how many products are **expiring** and how many are **expired**
 - get a **notification** before food goes bad
 - **export** the list of expired products to Excel
 
-> Perfect for anyone who is tired of throwing away forgotten food. Product names come from Open Food Facts: no account, no API key.
+> This repository is an actively maintained fork of the original Smart Home Pantry integration by DomoticaFacile. Product names come from Open Food Facts: no account, no API key.
 
-![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=rolland-fx&repository=smart_home_pantry&category=integration)
 ![Platform](https://img.shields.io/badge/Platform-Home%20Assistant-41BDF5)
-![Maintainer](https://img.shields.io/badge/Maintainer-DomoticaFacile-blueviolet)
-[![Donate](https://img.shields.io/badge/Buy_Me_A_Coffee-%E2%98%95-yellow)](https://www.buymeacoffee.com/domoticafacile)
-![GitHub stars](https://img.shields.io/github/stars/DomoticaFacile/smart_home_pantry?style=social)
-[![Home Assistant installs](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=HA%20installs&suffix=%20users&cacheSeconds=14400&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.smart_home_pantry.total)](https://analytics.home-assistant.io/custom_integrations.json)
+![Maintainer](https://img.shields.io/badge/Maintainer-rolland--fx-blueviolet)
+![Fork of DomoticaFacile](https://img.shields.io/badge/Fork%20of-DomoticaFacile-informational)
+![GitHub stars](https://img.shields.io/github/stars/rolland-fx/smart_home_pantry?style=social)
 
 [![Facebook Group](https://img.shields.io/badge/Group-Facebook-1877F2?style=for-the-badge&logo=facebook&logoColor=white)](https://www.facebook.com/groups/domoticafacile)
 [![Facebook Page](https://img.shields.io/badge/Page-Facebook-1877F2?style=for-the-badge&logo=facebook&logoColor=white)](https://www.facebook.com/domoticafacile)
@@ -45,6 +49,13 @@ A custom integration to **manage your food pantry** in Home Assistant and keep e
 ✅ **Lovelace card included**, registered automatically (no files to copy, no resources to add)  
 ✅ **Optional sidebar panel**: your pantry full-page in the Home Assistant menu  
 ✅ **Expired products**: dedicated counter, one-tap cleanup and **Excel export**  
+✅ **Nutrition summary**: total calories, protein, carbs and fat for the whole pantry
+✅ **Extended nutrients**: saturated fat, sugars, fiber and salt totals with per-nutrient lot coverage
+✅ **Manual nutrition overrides**: correct values manually, protected from Open Food Facts refreshes; missing extra nutrients can be entered per product
+✅ **Package size tracking**: per-lot package sizes in g/ml with manual overrides
+✅ **Water tracking**: total stored water in litres
+✅ **Monthly availability projections**: calorie and water remaining over time based on expiry dates
+✅ **Nordic-theme aware UI**: follows your Home Assistant theme variables
 ✅ **Two-level thresholds**: warning (orange) and critical (red)  
 ✅ **Customizable**: date format, sorting, thresholds, menu name  
 ✅ **Product cache**: lookups are kept for 30 days
@@ -55,16 +66,24 @@ A custom integration to **manage your food pantry** in Home Assistant and keep e
 
 ---
 
-## ⚙️ Installation via HACS
+## ⚙️ Installation via Marketplace / HACS
 
-Smart Home Pantry is available **directly in HACS** — no custom repository needed.
+> This fork is published as a custom Marketplace repository. The badge below opens it directly in Home Assistant 2026.11+; on older versions it opens HACS.
 
-> If you don't have HACS, follow the official guide: https://hacs.xyz
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=rolland-fx&repository=smart_home_pantry&category=integration)
 
-1. Open **HACS**
-2. Search for **Smart Home Pantry**
-3. Open it and click **Download**
-4. **Restart Home Assistant**
+### Home Assistant 2026.11+ (Marketplace)
+
+1. Click the badge above. If asked, confirm adding the repository as a custom repository.
+2. Install **Smart Home Pantry**.
+3. Restart Home Assistant if prompted.
+
+### HACS (Home Assistant 2026.10 or older)
+
+1. Open **HACS → Integrations**.
+2. Open the three-dot menu → **Custom repositories**.
+3. Add `https://github.com/rolland-fx/smart_home_pantry` with category **Integration**.
+4. Search for **Smart Home Pantry**, install it and restart Home Assistant.
 
 ---
 
@@ -216,7 +235,7 @@ date_format: relative
 sort_order: alphabetical
 ```
 
-From the card you can: scan a product, take items out, remove manually, edit a lot (quantity, expiry and/or location), clear expired products and export them to Excel.
+From the card you can: scan a product, take items out, remove manually, edit a lot (quantity, expiry, location and package size), clear expired products and export them to Excel, inspect pantry nutrition totals, expand extra nutrient coverage, enter missing nutrient values manually, view stored water, and open the collapsible monthly calorie/water availability projections.
 
 ---
 
@@ -227,10 +246,13 @@ From the card you can: scan a product, take items out, remove manually, edit a l
 | `smart_home_pantry.scan_barcode` | Adds a product from its barcode |
 | `smart_home_pantry.add_product` | Adds a product with name and expiry date |
 | `smart_home_pantry.remove_quantity` | Removes N items (from the lot expiring first) |
-| `smart_home_pantry.update_lot` | Changes quantity, expiry date and/or location of a lot |
+| `smart_home_pantry.update_lot` | Changes quantity, expiry date, location and/or package size of a lot |
 | `smart_home_pantry.clear_expired` | Removes all expired products |
 | `smart_home_pantry.export_expired` | Saves the expired list as an Excel file in the media folder |
 | `smart_home_pantry.lookup_barcode` | Looks up a barcode without adding anything |
+| `smart_home_pantry.refresh_nutrition` | Re-fetches Open Food Facts nutrition data for all products, preserving manual overrides |
+| `smart_home_pantry.update_nutrition` | Sets manual nutrition values per 100 g/ml for a product (`kcal`, `protein`, `carbs`, `fat`, `saturated_fat`, `sugars`, `fiber`, `salt`); an empty value clears it |
+| `smart_home_pantry.reset_nutrition` | Restores a product's nutrition values from Open Food Facts and clears manual overrides |
 | `smart_home_pantry.clear_cache` | Clears the Open Food Facts cache |
 | `smart_home_pantry.refresh` | Recalculates the counters |
 | `smart_home_pantry.clear_pantry` | Empties the pantry |
@@ -347,12 +369,13 @@ When the camera isn't available, you can always **enter the barcode manually** f
 
 ---
 
-👨‍💻 Developer
+## 👨‍💻 Credits & development
 
-Created with ❤️ by www.domoticafacile.it
+Original project created with ❤️ by [DomoticaFacile](https://www.domoticafacile.it).
+This fork is maintained by [rolland-fx](https://github.com/rolland-fx/smart_home_pantry).
 
 Do you have suggestions or want to contribute?
-Open an issue, a pull request, or contact us through our social channels listed on the website.
+Open an issue or a pull request on the fork repository.
 
 ---
 
@@ -375,18 +398,22 @@ ITALIAN
 Integrazione personalizzata per **gestire la dispensa di casa** in Home Assistant e tenere tutto sotto controllo:
 - **scansiona il codice a barre** di un prodotto e aggiungilo in pochi secondi
 - tieni traccia delle **scadenze**, anche con più confezioni dello stesso prodotto
+- monitora i **valori nutrizionali**: calorie, proteine, carboidrati, grassi, grassi saturi, zuccheri, fibre e sale con copertura dei dati
+- tieni traccia dell'**acqua stoccata** in litri
+- imposta il **formato confezione** in g/ml con override per lotto
+- correggi **manualmente i valori nutrizionali** e inserisci i nutrienti extra mancanti
+- visualizza le **proiezioni mensili di calorie e acqua disponibili** in base alle scadenze
 - sai quanti prodotti sono **in scadenza** e quanti sono **scaduti**
 - ricevi una **notifica** prima che il cibo vada a male
 - **esporti** in Excel la lista dei prodotti scaduti
 
-> Perfetta per chi è stanco di buttare via il cibo dimenticato. I nomi dei prodotti arrivano da Open Food Facts: nessun account, nessuna chiave API.
+> Questo repository è un fork attivamente mantenuto dell'integrazione originale Smart Home Pantry di DomoticaFacile. I nomi dei prodotti arrivano da Open Food Facts: nessun account, nessuna chiave API.
 
-![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=rolland-fx&repository=smart_home_pantry&category=integration)
 ![Platform](https://img.shields.io/badge/Platform-Home%20Assistant-41BDF5)
-![Maintainer](https://img.shields.io/badge/Maintainer-DomoticaFacile-blueviolet)
-[![Donate](https://img.shields.io/badge/Buy_Me_A_Coffee-%E2%98%95-yellow)](https://www.buymeacoffee.com/domoticafacile)
-![GitHub stars](https://img.shields.io/github/stars/DomoticaFacile/smart_home_pantry?style=social)
-[![Installazioni Home Assistant](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=HA%20installs&suffix=%20users&cacheSeconds=14400&url=https://analytics.home-assistant.io/custom_integrations.json&query=$.smart_home_pantry.total)](https://analytics.home-assistant.io/custom_integrations.json)
+![Maintainer](https://img.shields.io/badge/Maintainer-rolland--fx-blueviolet)
+![Fork of DomoticaFacile](https://img.shields.io/badge/Fork%20of-DomoticaFacile-informational)
+![GitHub stars](https://img.shields.io/github/stars/rolland-fx/smart_home_pantry?style=social)
 
 [![Gruppo Facebook](https://img.shields.io/badge/Gruppo-Facebook-1877F2?style=for-the-badge&logo=facebook&logoColor=white)](https://www.facebook.com/groups/domoticafacile)
 [![Pagina Facebook](https://img.shields.io/badge/Pagina-Facebook-1877F2?style=for-the-badge&logo=facebook&logoColor=white)](https://www.facebook.com/domoticafacile)
@@ -415,6 +442,13 @@ Integrazione personalizzata per **gestire la dispensa di casa** in Home Assistan
 ✅ **Card Lovelace inclusa**, registrata automaticamente (niente file da copiare, niente risorse da aggiungere)  
 ✅ **Pannello nella barra laterale** (opzionale): la dispensa a tutta pagina  
 ✅ **Prodotti scaduti**: contatore dedicato, azzeramento con un tasto ed **esportazione in Excel**  
+✅ **Riepilogo nutrizionale**: calorie, proteine, carboidrati e grassi totali della dispensa
+✅ **Nutrienti estesi**: grassi saturi, zuccheri, fibre e sale con copertura per singolo lotto
+✅ **Modifiche nutrizionali manuali**: correggi i valori manualmente, protetti dagli aggiornamenti Open Food Facts; i nutrienti extra mancanti sono inseribili per prodotto
+✅ **Formato confezione**: grammatura/volume per lotto in g/ml con override manuali
+✅ **Acqua**: totale dell'acqua stoccata in litri
+✅ **Proiezioni mensili**: calorie e acqua disponibili nel tempo in base alle scadenze
+✅ **Interfaccia theme-aware**: segue le variabili del tema Home Assistant (es. Nordic)
 ✅ **Doppia soglia**: preavviso (arancione) e critica (rosso)  
 ✅ **Personalizzabile**: formato data, ordinamento, soglie, nome della voce di menu  
 ✅ **Cache dei prodotti**: i risultati restano in memoria per 30 giorni
@@ -425,16 +459,24 @@ Integrazione personalizzata per **gestire la dispensa di casa** in Home Assistan
 
 ---
 
-## ⚙️ Installazione tramite HACS
+## ⚙️ Installazione tramite Marketplace / HACS
 
-Smart Home Pantry è disponibile **direttamente in HACS** — non serve aggiungere alcun repository personalizzato.
+> Questo fork è pubblicato come repository personalizzato nel Marketplace. Il badge apre direttamente il repository in Home Assistant 2026.11+; nelle versioni precedenti apre HACS.
 
-> Se non hai HACS, segui la guida ufficiale: https://hacs.xyz
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=rolland-fx&repository=smart_home_pantry&category=integration)
 
-1. Apri **HACS**
-2. Cerca **Smart Home Pantry**
-3. Aprila e clicca **Scarica**
-4. **Riavvia Home Assistant**
+### Home Assistant 2026.11+ (Marketplace)
+
+1. Clicca il badge qui sopra. Se richiesto, conferma di aggiungere il repository come repository personalizzato.
+2. Installa **Smart Home Pantry**.
+3. Riavvia Home Assistant se richiesto.
+
+### HACS (Home Assistant 2026.10 o precedenti)
+
+1. Apri **HACS → Integrazioni**.
+2. Apri il menu a tre punti → **Repository personalizzati**.
+3. Aggiungi `https://github.com/rolland-fx/smart_home_pantry` con categoria **Integration**.
+4. Cerca **Smart Home Pantry**, installala e riavvia Home Assistant.
 
 ---
 
@@ -586,7 +628,7 @@ date_format: relative
 sort_order: alphabetical
 ```
 
-Dalla card puoi: scansionare un prodotto, prelevare pezzi, rimuovere manualmente, modificare un lotto (quantità, scadenza e/o posizione), azzerare gli scaduti ed esportarli in Excel.
+Dalla card puoi: scansionare un prodotto, prelevare pezzi, rimuovere manualmente, modificare un lotto (quantità, scadenza, posizione e formato confezione), azzerare gli scaduti ed esportarli in Excel, consultare i totali nutrizionali della dispensa, espandere la copertura dei nutrienti extra, inserire manualmente i valori mancanti, vedere l'acqua stoccata e aprire i grafici mensili di disponibilità di calorie e acqua.
 
 ---
 
@@ -597,10 +639,13 @@ Dalla card puoi: scansionare un prodotto, prelevare pezzi, rimuovere manualmente
 | `smart_home_pantry.scan_barcode` | Aggiunge un prodotto dal codice a barre |
 | `smart_home_pantry.add_product` | Aggiunge un prodotto con nome e scadenza |
 | `smart_home_pantry.remove_quantity` | Toglie N pezzi (dal lotto che scade prima) |
-| `smart_home_pantry.update_lot` | Modifica quantità, scadenza e/o posizione di un lotto |
+| `smart_home_pantry.update_lot` | Modifica quantità, scadenza, posizione e/o formato confezione di un lotto |
 | `smart_home_pantry.clear_expired` | Rimuove tutti i prodotti scaduti |
 | `smart_home_pantry.export_expired` | Salva la lista degli scaduti come file Excel nella cartella multimediale |
 | `smart_home_pantry.lookup_barcode` | Cerca un codice a barre senza aggiungere nulla |
+| `smart_home_pantry.refresh_nutrition` | Riscarica i dati nutrizionali da Open Food Facts per tutti i prodotti, mantenendo gli override manuali |
+| `smart_home_pantry.update_nutrition` | Imposta manualmente i valori nutrizionali per 100 g/ml di un prodotto (`kcal`, `protein`, `carbs`, `fat`, `saturated_fat`, `sugars`, `fiber`, `salt`); un valore vuoto lo rimuove |
+| `smart_home_pantry.reset_nutrition` | Ripristina i valori nutrizionali di un prodotto da Open Food Facts e rimuove gli override manuali |
 | `smart_home_pantry.clear_cache` | Svuota la cache di Open Food Facts |
 | `smart_home_pantry.refresh` | Ricalcola i contatori |
 | `smart_home_pantry.clear_pantry` | Svuota la dispensa |
@@ -717,12 +762,13 @@ Quando la fotocamera non e' disponibile, puoi sempre **inserire il codice a barr
 
 ---
 
-👨‍💻 Sviluppatore
+## 👨‍💻 Crediti e sviluppo
 
-Realizzato con ❤️ da www.domoticafacile.it
+Progetto originale realizzato con ❤️ da [DomoticaFacile](https://www.domoticafacile.it).
+Questo fork è mantenuto da [rolland-fx](https://github.com/rolland-fx/smart_home_pantry).
 
 Hai suggerimenti o vuoi contribuire?
-Apri una issue, una pull request o contattaci tramite i nostri canali social che trovi sul sito.
+Apri una issue o una pull request nel repository del fork.
 
 ---
 
