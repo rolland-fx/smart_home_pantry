@@ -1,10 +1,16 @@
 {
   "domain": "smart_home_pantry",
   "name": "Smart Home Pantry",
+  "categories": [
+    "productivity_information.shopping_groceries"
+  ],
   "codeowners": [
     "@rolland-fx"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "frontend",
     "http",
@@ -15,11 +21,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/rolland-fx/smart_home_pantry/issues",
   "requirements": [],
-  "version": "0.8.9",
-  "categories": [
-    "productivity_information.shopping_groceries"
-  ],
-  "connectivity": [
-    "cloud"
-  ]
+  "version": "0.8.9"
 }
