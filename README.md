@@ -49,16 +49,16 @@ A custom integration to **manage your food pantry** in Home Assistant and keep e
 ✅ **Lovelace card included**, registered automatically (no files to copy, no resources to add)  
 ✅ **Optional sidebar panel**: your pantry full-page in the Home Assistant menu  
 ✅ **Expired products**: dedicated counter, one-tap cleanup and **Excel export**  
-✅ **Nutrition summary**: total calories, protein, carbs and fat for the whole pantry
-✅ **Extended nutrients**: saturated fat, sugars, fiber and salt totals with per-nutrient lot coverage
-✅ **Manual nutrition overrides**: correct values manually, protected from Open Food Facts refreshes; missing extra nutrients can be entered per product
-✅ **Package size tracking**: per-lot package sizes in g/ml with manual overrides
-✅ **Water tracking**: total stored water in litres
-✅ **Monthly availability projections**: calorie and water remaining over time based on expiry dates
-✅ **Nordic-theme aware UI**: follows your Home Assistant theme variables
+✅ **Nutrition summary**: total calories, protein, carbs and fat for the whole pantry  
+✅ **Extended nutrients**: saturated fat, sugars, fiber and salt totals with per-nutrient lot coverage  
+✅ **Manual nutrition overrides**: correct values manually, protected from Open Food Facts refreshes; missing extra nutrients can be entered per product  
+✅ **Package size tracking**: per-lot package sizes in g/ml with manual overrides  
+✅ **Water tracking**: total stored water in litres  
+✅ **Monthly availability projections**: calorie and water remaining over time based on expiry dates  
+✅ **Nordic-theme aware UI**: follows your Home Assistant theme variables  
 ✅ **Two-level thresholds**: warning (orange) and critical (red)  
 ✅ **Customizable**: date format, sorting, thresholds, menu name  
-✅ **Product cache**: lookups are kept for 30 days
+✅ **Product cache**: lookups are kept for 30 days  
 
 <p align="center">
 <img width="300" alt="Smart Home Pantry card screenshot" src="docs/screenshot.png" />
@@ -442,16 +442,16 @@ Integrazione personalizzata per **gestire la dispensa di casa** in Home Assistan
 ✅ **Card Lovelace inclusa**, registrata automaticamente (niente file da copiare, niente risorse da aggiungere)  
 ✅ **Pannello nella barra laterale** (opzionale): la dispensa a tutta pagina  
 ✅ **Prodotti scaduti**: contatore dedicato, azzeramento con un tasto ed **esportazione in Excel**  
-✅ **Riepilogo nutrizionale**: calorie, proteine, carboidrati e grassi totali della dispensa
-✅ **Nutrienti estesi**: grassi saturi, zuccheri, fibre e sale con copertura per singolo lotto
-✅ **Modifiche nutrizionali manuali**: correggi i valori manualmente, protetti dagli aggiornamenti Open Food Facts; i nutrienti extra mancanti sono inseribili per prodotto
-✅ **Formato confezione**: grammatura/volume per lotto in g/ml con override manuali
-✅ **Acqua**: totale dell'acqua stoccata in litri
-✅ **Proiezioni mensili**: calorie e acqua disponibili nel tempo in base alle scadenze
-✅ **Interfaccia theme-aware**: segue le variabili del tema Home Assistant (es. Nordic)
+✅ **Riepilogo nutrizionale**: calorie, proteine, carboidrati e grassi totali della dispensa  
+✅ **Nutrienti estesi**: grassi saturi, zuccheri, fibre e sale con copertura per singolo lotto  
+✅ **Modifiche nutrizionali manuali**: correggi i valori manualmente, protetti dagli aggiornamenti Open Food Facts; i nutrienti extra mancanti sono inseribili per prodotto  
+✅ **Formato confezione**: grammatura/volume per lotto in g/ml con override manuali  
+✅ **Acqua**: totale dell'acqua stoccata in litri  
+✅ **Proiezioni mensili**: calorie e acqua disponibili nel tempo in base alle scadenze  
+✅ **Interfaccia theme-aware**: segue le variabili del tema Home Assistant (es. Nordic)  
 ✅ **Doppia soglia**: preavviso (arancione) e critica (rosso)  
 ✅ **Personalizzabile**: formato data, ordinamento, soglie, nome della voce di menu  
-✅ **Cache dei prodotti**: i risultati restano in memoria per 30 giorni
+✅ **Cache dei prodotti**: i risultati restano in memoria per 30 giorni  
 
 <p align="center">
 <img width="300" alt="Smart Home Pantry card screenshot" src="docs/screenshot.png" />
